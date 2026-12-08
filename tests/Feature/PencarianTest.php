@@ -281,3 +281,48 @@ it('memfilter ulasan profil per bintang', function () {
     $this->getJson("/api/v1/photographers/{$p->slug}/reviews?rating=5")->assertJsonCount(2, 'data')->assertJsonPath('meta.total', 2);
     $this->getJson("/api/v1/photographers/{$p->slug}/reviews?rating=9")->assertStatus(422);
 });
+
+it('memfilter ulasan yang punya foto', function () {
+    $p = fotografer();
+    $rizal = User::create(['phone' => '+6281234567890', 'name' => 'Rizal Oktavian Wibowo']);
+    foreach ([true, false] as $i => $berfoto) {
+        $o = pesanan($p, '08:00', '09:00', 'selesai', ['code' => 'P-FOTO-'.$i]);
+        $r = \App\Models\Review::create(['order_id' => $o->id, 'customer_id' => $rizal->id, 'photographer_id' => $p->id, 'rating' => 5,
+            'body' => 'Bagus', 'editable_until' => today()->addDays(14)]);
+        if ($berfoto) {
+            $r->photos()->create(['path' => 'ulasan/contoh.jpg']);
+        }
+    }
+
+    $this->getJson("/api/v1/photographers/{$p->slug}/reviews?with_photos=1")->assertJsonCount(1, 'data')
+        ->assertJsonCount(1, 'data.0.photos')->assertJsonPath('summary.with_photos', 1);
+});
+
+it('menampilkan banner aktif sesuai kota dan jadwal di Beranda', function () {
+    $jakarta = City::create(['name' => 'Jakarta Selatan', 'status' => 'aktif']);
+    \App\Models\HomeBanner::create(['title' => 'Musim wisuda', 'body' => 'Pesan lebih awal.', 'image_path' => 'banner/wisuda.jpg', 'action' => 'kategori',
+        'action_value' => (string) $this->wisuda->category_id, 'button_label' => 'Lihat fotografer', 'sort' => 2]);
+    \App\Models\HomeBanner::create(['title' => 'Akhir pekan', 'image_path' => 'banner/akhir-pekan.jpg', 'action' => 'akhir_pekan', 'button_label' => 'Cek tanggal', 'sort' => 1]);
+    \App\Models\HomeBanner::create(['title' => 'Khusus Jakarta', 'image_path' => 'banner/jakarta.jpg', 'action' => 'hasil', 'target_city_id' => $jakarta->id]);
+    \App\Models\HomeBanner::create(['title' => 'Sudah lewat', 'image_path' => 'banner/lama.jpg', 'action' => 'hasil', 'ends_at' => now()->subDay()]);
+    \App\Models\HomeBanner::create(['title' => 'Dimatikan', 'image_path' => 'banner/mati.jpg', 'action' => 'hasil', 'is_active' => false]);
+
+    $this->getJson('/api/v1/home?city_id='.$this->surabaya->id)->assertJsonCount(2, 'data.banners')
+        ->assertJsonPath('data.banners.0.title', 'Akhir pekan')->assertJsonPath('data.banners.1.action', 'kategori')
+        ->assertJsonPath('data.banners.1.action_value', (string) $this->wisuda->category_id);
+    $this->getJson('/api/v1/home?city_id='.$jakarta->id)->assertJsonCount(3, 'data.banners');
+});
+
+it('menampilkan Sesuai pencarianmu dari pencarian terakhir pengguna', function () {
+    $brian = fotografer();
+    $rizal = User::create(['phone' => '+6281234567890', 'name' => 'Rizal Oktavian Wibowo']);
+    $this->getJson('/api/v1/home')->assertJsonPath('data.for_you', null);
+
+    $this->actingAs($rizal, 'sanctum');
+    $this->getJson('/api/v1/home')->assertJsonPath('data.for_you', null);
+    cari();
+    $this->getJson('/api/v1/home')->assertJsonPath('data.for_you.label', 'Wisuda di Surabaya')
+        ->assertJsonPath('data.for_you.category_id', $this->wisuda->category_id)
+        ->assertJsonPath('data.for_you.city_id', $this->surabaya->id)
+        ->assertJsonPath('data.for_you.photographers.0.id', $brian->id);
+});

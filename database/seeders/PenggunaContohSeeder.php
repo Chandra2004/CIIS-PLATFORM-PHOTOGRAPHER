@@ -7,6 +7,7 @@ use App\Models\BankAccount;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\District;
+use App\Models\HomeBanner;
 use App\Models\Order;
 use App\Models\Photographer;
 use App\Models\PhotoType;
@@ -165,6 +166,7 @@ class PenggunaContohSeeder extends Seeder
             ['alfidprawira', $oktavian, 'Keluarga', '2026-10-04', 5, 'Sabar sekali dengan anak kecil.', ['Ramah'], null],
             ['alfidprawira', $rizal, 'Ulang tahun', '2026-09-13', 4, 'Bagus, tinggal tambah variasi pose.', [], null],
         ];
+        $fotoUlasan = [1 => ['pre-04.jpg', 'pre-07.jpg'], 4 => ['kel-05.jpg'], 5 => ['sesi-11.jpg']]; // hanya ulasan yang acaranya cocok dengan fotonya
         foreach ($ulasan as $i => [$slug, $pelanggan, $jenis, $tanggal, $bintang, $isi, $pujian, $balasan]) {
             $p = Photographer::where('slug', $slug)->firstOrFail();
             $tipe = PhotoType::where('name', $jenis)->firstOrFail();
@@ -181,12 +183,35 @@ class PenggunaContohSeeder extends Seeder
                 'commission_rate' => $komisi['rate'], 'commission_amount' => $komisi['amount'], 'photographer_net' => $paket->price - $komisi['amount'],
                 'status' => 'selesai', 'confirmed_at' => $tanggal, 'session_done_at' => $tanggal, 'accepted_at' => $tanggal,
             ]);
-            Review::create([
+            $r = Review::create([
                 'order_id' => $order->id, 'customer_id' => $pelanggan->id, 'photographer_id' => $p->id, 'rating' => $bintang, 'body' => $isi,
                 'compliments' => $pujian, 'reply' => $balasan, 'replied_at' => $balasan ? $tanggal : null,
                 'editable_until' => date('Y-m-d', strtotime($tanggal.' +14 days')),
                 'created_at' => date('Y-m-d H:i:s', strtotime($tanggal.' +5 days')),
             ]);
+            // Sebagian ulasan berfoto, untuk filter "Dengan foto" di tab Ulasan.
+            foreach ($fotoUlasan[$i] ?? [] as $nama) {
+                $tujuan = "ulasan/{$r->id}-{$nama}";
+                if (! Storage::disk('public')->exists($tujuan)) {
+                    Storage::disk('public')->put($tujuan, file_get_contents(__DIR__."/foto-contoh/{$nama}"));
+                }
+                $r->photos()->create(['path' => $tujuan]);
+            }
+        }
+
+        // Banner Beranda (Tahap 1 dari seeder; halaman admin untuk mengelolanya Tahap 4).
+        $wisuda = Category::where('name', 'Wisuda')->value('id');
+        foreach ([
+            ['Akhir pekan, jadwal cepat penuh.', 'Cek yang masih kosong.', 'banner-acara-ramai.jpg', 'akhir_pekan', null, 'Cek tanggal'],
+            ['Musim wisuda, pesan lebih awal.', 'Fotografer wisuda di kotamu.', 'banner-kenal-1.jpg', 'kategori', (string) $wisuda, 'Lihat fotografer'],
+            ['Uangmu aman sampai foto diterima.', 'Batal? Uang kembali sesuai aturan.', 'banner-kenal-3.jpg', 'hasil', null, 'Cari fotografer'],
+        ] as $urut => [$judul, $isi, $gambar, $aksi, $nilai, $tombol]) {
+            $tujuan = "banner/{$gambar}";
+            if (! Storage::disk('public')->exists($tujuan)) {
+                Storage::disk('public')->put($tujuan, file_get_contents(__DIR__."/foto-contoh/{$gambar}"));
+            }
+            HomeBanner::create(['title' => $judul, 'body' => $isi, 'image_path' => $tujuan, 'action' => $aksi, 'action_value' => $nilai,
+                'button_label' => $tombol, 'sort' => $urut]);
         }
 
         // Rating dan jumlah ulasan dihitung ulang dari ulasan yang ada, supaya sama dengan yang tampil di profil.

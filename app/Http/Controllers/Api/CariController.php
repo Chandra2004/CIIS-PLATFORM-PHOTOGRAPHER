@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
+use App\Models\Category;
+use App\Models\City;
+use App\Models\HomeBanner;
 use App\Models\Photographer;
 use App\Models\PhotoType;
 use App\Models\Review;
@@ -34,10 +37,19 @@ class CariController extends Controller
                 ->map(fn ($p) => $this->tanpaSkor($this->cari->kartu($p, null, [], [], $favorit)))->values()
             : collect();
 
+        $kota = $request->integer('city_id') ?: null;
+        $publik = Storage::disk('public');
+        $banner = HomeBanner::tampil($kota)->limit(5)->get()->map(fn (HomeBanner $b) => [
+            'id' => $b->id, 'title' => $b->title, 'body' => $b->body, 'image_url' => $publik->url($b->image_path),
+            'action' => $b->action, 'action_value' => $b->action_value, 'button_label' => $b->button_label,
+        ]);
+
         $pengumuman = Announcement::whereIn('target_app', ['ciis', 'semua'])->whereNotNull('published_at')->where('published_at', '<=', now())
             ->latest('published_at')->first(['id', 'title', 'body', 'published_at']);
 
         return response()->json(['data' => [
+            'banners' => $banner,
+            'for_you' => $pengguna ? $this->sesuaiPencarian($pengguna, $favorit) : null,
             'announcement' => $pengumuman,
             'popular' => $populer['data'],
             'popular_next_page' => $populer['next_page'],
@@ -46,6 +58,28 @@ class CariController extends Controller
             'upcoming_order' => null, // diisi setelah fitur pesanan (Tahap 1d)
             'popular_searches' => $this->cari->populer(),
         ]]);
+    }
+
+    /** Sesuai pencarianmu: fotografer di kategori dan kota pencarian terakhir yang punya kategori. */
+    private function sesuaiPencarian(User $pengguna, array $favorit): ?array
+    {
+        $terakhir = $pengguna->searchHistory()->whereNotNull('category_id')->latest('id')->first();
+        if (! $terakhir) {
+            return null;
+        }
+        $kartu = $this->cari->dasar()->with(['activePackages.category', 'albums.photos'])
+            ->whereHas('cities', fn ($q) => $q->whereKey($terakhir->city_id))
+            ->whereHas('activePackages', fn ($q) => $q->where('category_id', $terakhir->category_id))
+            ->orderByDesc('rating_avg')->limit(6)->get()
+            ->map(fn ($p) => $this->tanpaSkor($this->cari->kartu($p, null, ['_kategori' => [$terakhir->category_id]], [], $favorit)))->values();
+        if ($kartu->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'label' => Category::whereKey($terakhir->category_id)->value('name').' di '.City::whereKey($terakhir->city_id)->value('name'),
+            'category_id' => $terakhir->category_id, 'city_id' => $terakhir->city_id, 'photographers' => $kartu,
+        ];
     }
 
     /** GET /home/popular?page=: lanjutan grid Fotografer populer saat Beranda digulir. */
@@ -120,7 +154,8 @@ class CariController extends Controller
         // Pencarian terakhir: simpan dari halaman pertama saja, yang sama digantikan supaya tidak dobel.
         if ($pengguna && (int) ($f['page'] ?? 1) === 1) {
             $label = trim((string) ($hasil['meta']['corrected_to'] ?? $f['q'] ?? '')) ?: strstr($hasil['meta']['title'], ' di ', true);
-            $isi = ['query' => $label, 'category_id' => $f['category_id'] ?? null, 'city_id' => $f['city_id'], 'event_date' => $f['date'] ?? null];
+            $kategori = $f['category_id'] ?? (! empty($f['photo_type_id']) ? PhotoType::whereKey($f['photo_type_id'])->value('category_id') : null);
+            $isi = ['query' => $label, 'category_id' => $kategori, 'city_id' => $f['city_id'], 'event_date' => $f['date'] ?? null];
             $pengguna->searchHistory()->where(['query' => $label, 'city_id' => $f['city_id']])->delete();
             $pengguna->searchHistory()->create($isi);
         }
@@ -257,10 +292,13 @@ class CariController extends Controller
     public function ulasan(Request $request, string $slug): JsonResponse
     {
         // Filter per bintang di tab Ulasan (C036).
-        $bintang = $request->validate(['rating' => ['nullable', 'integer', 'between:1,5']])['rating'] ?? null;
+        $v = $request->validate(['rating' => ['nullable', 'integer', 'between:1,5'], 'with_photos' => ['nullable', 'boolean']]);
+        $bintang = $v['rating'] ?? null;
         $p = $this->temukan($slug);
-        $hal = Review::where('photographer_id', $p->id)->where('is_hidden', false)->with('customer:id,name', 'order:id,package_name')
+        $publik = Storage::disk('public');
+        $hal = Review::where('photographer_id', $p->id)->where('is_hidden', false)->with('customer:id,name', 'order:id,package_name', 'photos')
             ->when($bintang, fn ($q) => $q->where('rating', $bintang))
+            ->when($v['with_photos'] ?? false, fn ($q) => $q->has('photos'))
             ->latest()->paginate(10);
 
         return response()->json([
@@ -272,6 +310,7 @@ class CariController extends Controller
                 'rating' => (int) $r->rating,
                 'body' => $r->body,
                 'compliments' => $r->compliments ?? [],
+                'photos' => $r->photos->map(fn ($f) => $publik->url($f->path))->values(),
                 'reply' => $r->reply,
                 'created_at' => $r->created_at->toIso8601String(),
             ]),
@@ -289,6 +328,7 @@ class CariController extends Controller
             'avg' => round((float) $p->rating_avg, 1),
             'count' => (int) $p->rating_count,
             'distribution' => collect([5, 4, 3, 2, 1])->mapWithKeys(fn ($b) => [$b => (int) ($jumlah[$b] ?? 0)]),
+            'with_photos' => Review::where('photographer_id', $p->id)->where('is_hidden', false)->has('photos')->count(),
         ];
     }
 
