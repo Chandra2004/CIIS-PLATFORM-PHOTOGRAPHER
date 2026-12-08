@@ -16,8 +16,8 @@ class RepoCari {
 
   Dio get _api => _ref.read(apiProvider);
 
-  Future<Beranda> beranda() async {
-    final d = await minta(() => _api.get('/home'));
+  Future<Beranda> beranda({int? kotaId}) async {
+    final d = await minta(() => _api.get('/home', queryParameters: {'city_id': ?kotaId}));
     final p = d['announcement'] as Map?;
     return Beranda(
       populer: [for (final k in d['popular'] as List) KartuFotografer.dariJson(Map<String, dynamic>.from(k as Map))],
@@ -118,7 +118,10 @@ class RepoCari {
 /// Data beranda. Dimuat ulang saat status masuk berubah (tamu dan akun melihat isi berbeda).
 final berandaProvider = FutureProvider<Beranda>((ref) {
   ref.watch(sesiProvider.select((s) => s.status));
-  return ref.read(repoCariProvider).beranda();
+  // Banner per kota: kota pencarian terakhir, kalau belum ada kota bawaan. Dimuat ulang hanya saat kotanya berubah.
+  final kotaTerakhir = ref.watch(riwayatCariProvider.select((r) => r.value?.where((x) => x.kotaId != null).firstOrNull?.kotaId));
+  final kotaBawaan = ref.watch(filterCariProvider.select((f) => f.kotaId));
+  return ref.read(repoCariProvider).beranda(kotaId: kotaTerakhir ?? kotaBawaan);
 });
 
 /// Pencarian terakhir (hanya untuk akun yang sudah masuk).
