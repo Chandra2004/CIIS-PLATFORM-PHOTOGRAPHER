@@ -36,14 +36,17 @@ class MitraPesananController extends Controller
     public function status(Request $request): JsonResponse
     {
         $p = $this->fotografer($request);
-        $d = $request->validate(['is_online' => ['required', 'boolean']]);
+        $d = $request->validate([
+            'is_online' => ['required', 'boolean'],
+            'auto_reply_offline' => ['sometimes', 'nullable', 'string', 'max:300'],
+        ]);
         // Online baru bisa setelah ada paket aktif dan rekening terverifikasi (ALUR 4.1a).
         if ($d['is_online'] && ($kurang = app(LayananPengajuan::class)->kurangUntukTampil($p)) !== []) {
             throw new GalatApi('data_belum_lengkap', 'Lengkapi dulu: '.implode(' dan ', $kurang).'.', 422, ['missing' => $kurang]);
         }
-        $p->update(['is_online' => $d['is_online']]);
+        $p->update($d);
 
-        return response()->json(['data' => ['is_online' => (bool) $p->is_online]]);
+        return response()->json(['data' => ['is_online' => (bool) $p->is_online, 'auto_reply_offline' => $p->auto_reply_offline]]);
     }
 
     /** GET /mitra/home: sakelar, sesi berikutnya, ringkasan minggu, pesanan baru, dan pesanan yang perlu dijawab. */
@@ -56,6 +59,7 @@ class MitraPesananController extends Controller
 
         return response()->json(['data' => [
             'is_online' => (bool) $p->is_online,
+            'auto_reply_offline' => $p->auto_reply_offline,
             'next_session' => $berikutnya ? (new PesananResource($berikutnya))->untukMitra() : null,
             'stats' => [
                 'sessions_this_week' => $q()->whereIn('status', [S::Terjadwal, S::MenungguFoto, S::Selesai])
