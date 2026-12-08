@@ -575,11 +575,14 @@ class _TabUlasanState extends ConsumerState<_TabUlasan> {
   /// Filter bintang (C036); null berarti Semua.
   int? _bintang;
 
+  /// Filter "Dengan foto"; bisa digabung dengan filter bintang.
+  bool _denganFoto = false;
+
   @override
   Widget build(BuildContext context) {
     final p = widget.p;
     final slug = widget.slug;
-    final kunci = (slug: slug, bintang: _bintang);
+    final kunci = (slug: slug, bintang: _bintang, denganFoto: _denganFoto);
     final ulasan = ref.watch(ulasanProvider(kunci));
     final total = p.sebaranRating.values.fold(0, (a, b) => a + b);
     return Column(
@@ -634,7 +637,25 @@ class _TabUlasanState extends ConsumerState<_TabUlasan> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                ChipPil(label: 'Semua', kecil: true, terpilih: _bintang == null, onTap: () => setState(() => _bintang = null)),
+                ChipPil(
+                  label: 'Semua',
+                  kecil: true,
+                  terpilih: _bintang == null && !_denganFoto,
+                  onTap: () => setState(() {
+                    _bintang = null;
+                    _denganFoto = false;
+                  }),
+                ),
+                if (p.jumlahUlasanFoto > 0) ...[
+                  const SizedBox(width: 8),
+                  ChipPil(
+                    label: 'Dengan foto (${p.jumlahUlasanFoto})',
+                    ikon: Ikon.foto,
+                    kecil: true,
+                    terpilih: _denganFoto,
+                    onTap: () => setState(() => _denganFoto = !_denganFoto),
+                  ),
+                ],
                 for (final b in [5, 4, 3, 2, 1])
                   if ((p.sebaranRating[b] ?? 0) > 0) ...[
                     const SizedBox(width: 8),
@@ -705,6 +726,25 @@ class _BarisUlasan extends StatelessWidget {
           ],
         ),
         if (u.isi != null) ...[const SizedBox(height: 8), Text(u.isi!, style: gaya(14.5, FontWeight.w500, tinggi: 1.5))],
+        if (u.foto.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final (i, f) in u.foto.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(CiisSudut.kartuKecil),
+                    onTap: () => context.push('/foto', extra: (foto: u.foto, mulai: i)),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(CiisSudut.kartuKecil),
+                      child: Image.network(f, width: 72, height: 72, fit: BoxFit.cover, semanticLabel: 'Foto dari ${u.nama}'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (u.balasan != null) ...[
           const SizedBox(height: 8),
           Container(
@@ -851,7 +891,7 @@ class LayarAlbum extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(p.kartu.namaPendek, style: gaya(12.5, FontWeight.w600, warna: CiisWarna.teksKedua)),
-                      Text('${p.kartu.hargaMulai ? 'mulai ' : ''}${rupiah(p.kartu.harga)}', style: gaya(16, FontWeight.w900)),
+                      Text(rupiah(p.kartu.harga), style: gaya(16, FontWeight.w900)),
                     ],
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/tema.dart';
 import '../../core/format.dart';
@@ -167,19 +168,27 @@ class _LayarBerandaState extends ConsumerState<LayarBeranda> {
   void _bukaCari() => context.push('/cari');
 
   /// Satu ketukan langsung ke Hasil: kota dari pencarian terakhir (atau kota bawaan), tanggal fleksibel kalau tidak diisi.
-  void _bukaHasil({int? kategori, DateTime? tanggal}) {
+  void _bukaHasil({int? kategori, DateTime? tanggal, ({int id, String nama})? kota}) {
     final f = ref.read(filterCariProvider);
     final terakhir = ref.read(riwayatCariProvider).value?.where((r) => r.kotaId != null).firstOrNull;
     ref.read(filterCariProvider.notifier).ganti(
       FilterCari(
-        kotaId: terakhir?.kotaId ?? f.kotaId,
-        kotaNama: terakhir?.kota ?? f.kotaNama,
+        kotaId: kota?.id ?? terakhir?.kotaId ?? f.kotaId,
+        kotaNama: kota?.nama ?? terakhir?.kota ?? f.kotaNama,
         kategoriId: kategori,
         tanggal: tanggal,
       ),
     );
     context.push('/hasil');
   }
+
+  /// Aksi banner dari admin: Hasil, kategori, akhir pekan, atau link luar.
+  void _bukaBanner(BannerBeranda b) => switch (b.aksi) {
+    'kategori' => _bukaHasil(kategori: int.tryParse(b.nilai ?? '')),
+    'akhir_pekan' => _bukaHasil(tanggal: _sabtuBerikutnya()),
+    'link' when b.nilai != null => launchUrl(Uri.parse(b.nilai!), mode: LaunchMode.externalApplication),
+    _ => _bukaHasil(),
+  };
 
   Future<void> _muatPopulerLagi() async {
     final halaman = _halamanBerikutnya;
@@ -300,15 +309,11 @@ class _LayarBerandaState extends ConsumerState<LayarBeranda> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _Banner(
-                      onAkhirPekan: () => _bukaHasil(tanggal: _sabtuBerikutnya()),
-                      onWisuda: () => _bukaHasil(kategori: katalog?.kategori.where((k) => k.nama == 'Wisuda').firstOrNull?.id),
-                      onCari: _bukaCari,
-                    ),
                     ...beranda.when(
                       loading: () => [const Berdenyut(child: _BerandaMemuat())],
                       error: (e, _) => [SizedBox(height: 340, child: keadaanGagal(e, () => ref.invalidate(berandaProvider)))],
                       data: (b) => [
+                        if (b.banner.isNotEmpty) _Banner(b.banner, onTap: _bukaBanner),
                         if (b.pengumuman != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(CiisJarak.tepiLayar, 16, CiisJarak.tepiLayar, 0),
@@ -342,10 +347,28 @@ class _LayarBerandaState extends ConsumerState<LayarBeranda> {
                             ),
                           ),
                         ],
+                        if (b.untukmu case final u?) ...[
+                          _JudulBagian(
+                            'Sesuai pencarianmu',
+                            sub: u.label,
+                            aksi: 'Lihat semua',
+                            onAksi: () => _bukaHasil(kategori: u.kategoriId, kota: (id: u.kotaId, nama: u.label.split(' di ').last)),
+                          ),
+                          SizedBox(
+                            height: 220,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: CiisJarak.tepiLayar),
+                              itemCount: u.kartu.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: 10),
+                              itemBuilder: (_, i) => SizedBox(width: 172, child: KartuPopuler(u.kartu[i])),
+                            ),
+                          ),
+                        ],
                         if (b.kosongAkhirPekan.isNotEmpty) ...[
                           _JudulBagian('Masih kosong akhir pekan ini', aksi: 'Lihat semua', onAksi: () => _bukaHasil(tanggal: _sabtuBerikutnya())),
                           SizedBox(
-                            height: 172,
+                            height: 182,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               padding: const EdgeInsets.symmetric(horizontal: CiisJarak.tepiLayar),
@@ -369,7 +392,7 @@ class _LayarBerandaState extends ConsumerState<LayarBeranda> {
                       crossAxisCount: 2,
                       mainAxisSpacing: 10,
                       crossAxisSpacing: 10,
-                      mainAxisExtent: 232,
+                      mainAxisExtent: 220,
                     ),
                     itemCount: b.populer.length + _populerLanjut.length,
                     itemBuilder: (_, i) => KartuPopuler(i < b.populer.length ? b.populer[i] : _populerLanjut[i - b.populer.length]),
@@ -459,8 +482,9 @@ String namaKategoriPendek(String nama) => switch (nama) {
 };
 
 class _JudulBagian extends StatelessWidget {
-  const _JudulBagian(this.judul, {this.aksi, this.onAksi});
+  const _JudulBagian(this.judul, {this.sub, this.aksi, this.onAksi});
   final String judul;
+  final String? sub;
   final String? aksi;
   final VoidCallback? onAksi;
 
@@ -469,7 +493,15 @@ class _JudulBagian extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(CiisJarak.tepiLayar, 24, 8, 8),
     child: Row(
       children: [
-        Expanded(child: Text(judul, style: gayaJudul(19))),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(judul, style: gayaJudul(19)),
+              if (sub != null) Text(sub!, style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua)),
+            ],
+          ),
+        ),
         if (aksi != null)
           TextButton(
             onPressed: onAksi,
@@ -480,12 +512,11 @@ class _JudulBagian extends StatelessWidget {
   );
 }
 
-/// Banner Beranda yang bergeser sendiri setiap 5 detik, dengan titik penanda. Pengaturan banner dari admin menyusul.
+/// Banner Beranda dari admin (home_banners), bergeser sendiri setiap 5 detik, dengan titik penanda.
 class _Banner extends StatefulWidget {
-  const _Banner({required this.onAkhirPekan, required this.onWisuda, required this.onCari});
-  final VoidCallback onAkhirPekan;
-  final VoidCallback onWisuda;
-  final VoidCallback onCari;
+  const _Banner(this.isi, {required this.onTap});
+  final List<BannerBeranda> isi;
+  final void Function(BannerBeranda) onTap;
 
   @override
   State<_Banner> createState() => _BannerState();
@@ -500,8 +531,8 @@ class _BannerState extends State<_Banner> {
   void initState() {
     super.initState();
     _waktu = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (_halaman.hasClients) {
-        _halaman.animateToPage((_ke + 1) % 3, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
+      if (_halaman.hasClients && widget.isi.length > 1) {
+        _halaman.animateToPage((_ke + 1) % widget.isi.length, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
       }
     });
   }
@@ -515,13 +546,9 @@ class _BannerState extends State<_Banner> {
 
   @override
   Widget build(BuildContext context) {
-    final isi = [
-      ('assets/gambar/acara-ramai.jpg', 'Akhir pekan,\njadwal cepat penuh.', 'Cek yang masih kosong.', 'Cek tanggal', widget.onAkhirPekan),
-      ('assets/gambar/kenal-1.jpg', 'Musim wisuda,\npesan lebih awal.', 'Fotografer wisuda di kotamu.', 'Lihat fotografer', widget.onWisuda),
-      ('assets/gambar/kenal-3.jpg', 'Uangmu aman sampai\nfoto diterima.', 'Batal? Uang kembali sesuai aturan.', 'Cari fotografer', widget.onCari),
-    ];
+    final isi = widget.isi;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CiisJarak.tepiLayar),
+      padding: const EdgeInsets.fromLTRB(CiisJarak.tepiLayar, 0, CiisJarak.tepiLayar, 0),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(CiisSudut.kartu),
         child: SizedBox(
@@ -532,11 +559,11 @@ class _BannerState extends State<_Banner> {
                 controller: _halaman,
                 onPageChanged: (i) => setState(() => _ke = i),
                 children: [
-                  for (final (gambar, judul, sub, tombol, aksi) in isi)
+                  for (final b in isi)
                     Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.asset(gambar, fit: BoxFit.cover),
+                        Image.network(b.gambar, fit: BoxFit.cover, errorBuilder: (_, _, _) => const ColoredBox(color: CiisWarna.tinta)),
                         const DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -551,14 +578,25 @@ class _BannerState extends State<_Banner> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(judul, style: gayaJudul(19).copyWith(color: CiisWarna.diAtasTinta, height: 1.1)),
-                              const SizedBox(height: 4),
-                              Text(sub, style: gaya(13, FontWeight.w600, warna: const Color(0xE6FFFFFF))),
+                              // Lebar judul dibatasi supaya patah jadi 2 baris seperti desain.
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 196),
+                                child: Text(
+                                  b.judul,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: gayaJudul(19).copyWith(color: CiisWarna.diAtasTinta, height: 1.1),
+                                ),
+                              ),
+                              if (b.isi != null) ...[
+                                const SizedBox(height: 4),
+                                Text(b.isi!, maxLines: 1, overflow: TextOverflow.ellipsis, style: gaya(13, FontWeight.w600, warna: const Color(0xE6FFFFFF))),
+                              ],
                               const Spacer(),
                               FilledButton(
-                                onPressed: aksi,
+                                onPressed: () => widget.onTap(b),
                                 style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 20)),
-                                child: Text(tombol, style: gaya(14, FontWeight.w800)),
+                                child: Text(b.tombol, style: gaya(14, FontWeight.w800)),
                               ),
                             ],
                           ),

@@ -142,7 +142,9 @@ class _Redup extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final luar = Path()..addRect(Offset.zero & size);
-    final lubang = kotak == null ? null : RRect.fromRectAndRadius(kotak!, const Radius.circular(CiisSudut.kartuKecil));
+    // Sorotan dibatasi di dalam layar, supaya bagian di tepi (tab paling kiri) tidak terpotong.
+    final batas = Rect.fromLTWH(4, 4, size.width - 8, size.height - 8);
+    final lubang = kotak == null ? null : RRect.fromRectAndRadius(kotak!.intersect(batas), const Radius.circular(CiisSudut.kartuKecil));
     final jalur = lubang == null ? luar : Path.combine(PathOperation.difference, luar, Path()..addRRect(lubang));
     canvas.drawPath(jalur, Paint()..color = const Color(0x9917171C));
     if (lubang != null) {

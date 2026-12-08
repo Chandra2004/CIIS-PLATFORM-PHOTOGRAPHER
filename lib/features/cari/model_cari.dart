@@ -80,10 +80,8 @@ class KartuFotografer {
 
   /// "Prewedding · mulai" atau "Prewedding"; kata "mulai" hanya kalau paketnya lebih dari satu (RULES 2).
   /// Nama kategori dipendekkan ke kata pertama, seperti desain: "Prewedding & Pernikahan" jadi "Prewedding".
-  String get labelHarga {
-    final kat = kategori?.split(' & ').first ?? 'Paket';
-    return hargaMulai ? '$kat · mulai' : kat;
-  }
+  /// Kategori di atas harga ("Prewedding"). Tanpa kata "mulai" (diputuskan user 8 Des): harga = paket termurah.
+  String get labelHarga => kategori?.split(' & ').first ?? 'Paket';
 
   KartuFotografer denganFavorit(bool f) => KartuFotografer(
     id: id,
@@ -296,8 +294,16 @@ class Beranda {
     this.pengumuman,
     this.kosongAkhirPekan = const [],
     this.populerBerikutnya,
+    this.banner = const [],
+    this.untukmu,
   });
   final List<KartuFotografer> populer;
+
+  /// Banner dari admin (tabel home_banners), urut sesuai `sort`.
+  final List<BannerBeranda> banner;
+
+  /// Sesuai pencarianmu: kategori dan kota pencarian terakhir; null untuk tamu atau tanpa riwayat.
+  final ({String label, int kategoriId, int kotaId, List<KartuFotografer> kartu})? untukmu;
   final List<KartuFotografer> kosongAkhirPekan;
 
   /// Halaman berikutnya grid Fotografer populer; null kalau sudah habis.
@@ -382,6 +388,7 @@ class ProfilFotografer {
     required this.album,
     required this.alat,
     required this.sebaranRating,
+    this.jumlahUlasanFoto = 0,
   });
 
   factory ProfilFotografer.dariJson(Map<String, dynamic> j) {
@@ -412,6 +419,7 @@ class ProfilFotografer {
       sebaranRating: {
         for (final b in [5, 4, 3, 2, 1]) b: _int(sebaran['$b']),
       },
+      jumlahUlasanFoto: _int(ringkasan['with_photos']),
     );
   }
 
@@ -429,11 +437,14 @@ class ProfilFotografer {
   final List<({String jenis, String nama})> alat;
   final Map<int, int> sebaranRating;
 
+  /// Jumlah ulasan yang punya foto, untuk chip "Dengan foto".
+  final int jumlahUlasanFoto;
+
   String get namaDepan => kartu.nama.split(' ').first;
 }
 
 class Ulasan {
-  const Ulasan({required this.id, required this.nama, this.paket, this.tanggalSesi, required this.rating, this.isi, this.balasan});
+  const Ulasan({required this.id, required this.nama, this.paket, this.tanggalSesi, required this.rating, this.isi, this.balasan, this.foto = const []});
 
   factory Ulasan.dariJson(Map<String, dynamic> j) => Ulasan(
     id: _int(j['id']),
@@ -443,6 +454,7 @@ class Ulasan {
     rating: _int(j['rating']),
     isi: _opsi<String>(j['body']),
     balasan: _opsi<String>(j['reply']),
+    foto: [for (final f in (j['photos'] as List? ?? const [])) '$f'],
   );
 
   final int id;
@@ -452,6 +464,7 @@ class Ulasan {
   final int rating;
   final String? isi;
   final String? balasan;
+  final List<String> foto;
 }
 
 /// Status satu tanggal di kalender ketersediaan (C037).
@@ -464,3 +477,22 @@ StatusTanggal statusTanggalDari(String s) => switch (s) {
   'libur' => StatusTanggal.libur,
   _ => StatusTanggal.tidakBisa,
 };
+
+/// Banner Beranda. `aksi`: hasil, kategori (nilai = id kategori), akhir_pekan, link (nilai = URL).
+class BannerBeranda {
+  const BannerBeranda({required this.judul, this.isi, required this.gambar, required this.aksi, this.nilai, required this.tombol});
+  factory BannerBeranda.dariJson(Map<String, dynamic> j) => BannerBeranda(
+    judul: j['title'] as String,
+    isi: j['body'] as String?,
+    gambar: j['image_url'] as String,
+    aksi: j['action'] as String,
+    nilai: j['action_value'] as String?,
+    tombol: j['button_label'] as String,
+  );
+  final String judul;
+  final String? isi;
+  final String gambar;
+  final String aksi;
+  final String? nilai;
+  final String tombol;
+}

@@ -26,6 +26,16 @@ class RepoCari {
       pengumuman: p == null ? null : (judul: p['title'] as String, isi: p['body'] as String),
       kosongAkhirPekan: [for (final k in (d['weekend_free'] as List? ?? const [])) KartuFotografer.dariJson(Map<String, dynamic>.from(k as Map))],
       populerBerikutnya: d['popular_next_page'] as int?,
+      banner: [for (final b in (d['banners'] as List? ?? const [])) BannerBeranda.dariJson(Map<String, dynamic>.from(b as Map))],
+      untukmu: switch (d['for_you']) {
+        final Map u => (
+          label: u['label'] as String,
+          kategoriId: u['category_id'] as int,
+          kotaId: u['city_id'] as int,
+          kartu: [for (final k in u['photographers'] as List) KartuFotografer.dariJson(Map<String, dynamic>.from(k as Map))],
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -67,8 +77,10 @@ class RepoCari {
     return {for (final h in d['data'] as List) DateTime.parse(h['date'] as String): statusTanggalDari(h['status'] as String)};
   }
 
-  Future<List<Ulasan>> ulasan(String slug, {int? bintang}) async {
-    final d = await mintaUtuh(() => _api.get('/photographers/$slug/reviews', queryParameters: {'rating': ?bintang}));
+  Future<List<Ulasan>> ulasan(String slug, {int? bintang, bool denganFoto = false}) async {
+    final d = await mintaUtuh(
+      () => _api.get('/photographers/$slug/reviews', queryParameters: {'rating': ?bintang, if (denganFoto) 'with_photos': 1}),
+    );
     return [for (final u in d['data'] as List) Ulasan.dariJson(Map<String, dynamic>.from(u as Map))];
   }
 
@@ -147,8 +159,8 @@ final profilProvider = FutureProvider.autoDispose.family<ProfilFotografer, Strin
   return p;
 });
 
-final ulasanProvider = FutureProvider.autoDispose.family<List<Ulasan>, ({String slug, int? bintang})>(
-  (ref, k) => ref.read(repoCariProvider).ulasan(k.slug, bintang: k.bintang),
+final ulasanProvider = FutureProvider.autoDispose.family<List<Ulasan>, ({String slug, int? bintang, bool denganFoto})>(
+  (ref, k) => ref.read(repoCariProvider).ulasan(k.slug, bintang: k.bintang, denganFoto: k.denganFoto),
 );
 
 /// Fotografer yang favoritnya diubah di HP ini, supaya hati di semua kartu langsung ikut berubah.

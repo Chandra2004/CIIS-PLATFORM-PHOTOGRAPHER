@@ -76,7 +76,7 @@ class _LayarPilihBandingkanState extends ConsumerState<LayarPilihBandingkan> {
                             children: [
                               Text(k.namaPendek, style: gaya(15.5, FontWeight.w800)),
                               Text(
-                                '${k.hargaMulai ? 'mulai ' : ''}${rupiah(k.harga)}${k.jumlahUlasan > 0 ? ', ${angkaKoma(k.rating)}' : ''}',
+                                '${rupiah(k.harga)}${k.jumlahUlasan > 0 ? ', ${angkaKoma(k.rating)}' : ''}',
                                 style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua),
                               ),
                             ],
@@ -188,7 +188,7 @@ class LayarBandingkan extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               baris('Rating', (b) => b.kartu.jumlahUlasan == 0 ? 'Baru' : '${angkaKoma(b.kartu.rating)} (${b.kartu.jumlahUlasan})'),
-              baris('Paket', (b) => '${b.kartu.hargaMulai ? 'mulai ' : ''}${rupiah(b.kartu.harga)}', tebalIsi: true),
+              baris('Paket', (b) => rupiah(b.kartu.harga), tebalIsi: true),
               baris('Jarak', (b) => b.kartu.jarakKm == null ? '-' : '±${b.kartu.jarakKm} km'),
               baris(
                 'Jam kosong',

@@ -357,7 +357,7 @@ class KartuHasil extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            NamaTerverifikasi(k.namaPendek, ukuran: 16.5),
+                            NamaTerverifikasi(k.nama, ukuran: 16.5),
                             const SizedBox(height: 4),
                             Row(
                               children: [
@@ -380,7 +380,7 @@ class KartuHasil extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          // Harga paket termurah: "Prewedding · mulai" di atas, angka di bawah (desain Hasil pencarian).
+                          // Harga paket termurah: kategori di atas, angka di bawah (desain Hasil pencarian).
                           Text(k.labelHarga, style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua)),
                           Text(rupiah(k.harga), style: gaya(16, FontWeight.w900)),
                         ],
@@ -461,19 +461,35 @@ class NamaTerverifikasi extends StatelessWidget {
   final int baris;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
+  Widget build(BuildContext context) {
+    final gayaNama = judul ? gayaJudul(ukuran) : gaya(ukuran, FontWeight.w800);
+    final lencana = Icon(Ikon.lencana, size: ukuran * 0.95, semanticLabel: 'Terverifikasi');
+    // Satu baris: hanya nama yang dipotong "...", tanda terverifikasi tetap terlihat.
+    if (baris == 1) {
+      return Row(
+        children: [
+          Flexible(child: Text(nama, style: gayaNama, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          SizedBox(width: ukuran * 0.25),
+          lencana,
+        ],
+      );
+    }
+    return _namaBanyakBaris(gayaNama, lencana);
+  }
+
+  Widget _namaBanyakBaris(TextStyle gayaNama, Widget lencana) => Text.rich(
     TextSpan(
       children: [
         TextSpan(text: '$nama '),
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: Icon(Ikon.lencana, size: ukuran * 0.95, semanticLabel: 'Terverifikasi'),
+          child: lencana,
         ),
       ],
     ),
     maxLines: baris,
     overflow: TextOverflow.ellipsis,
-    style: judul ? gayaJudul(ukuran) : gaya(ukuran, FontWeight.w800),
+    style: gayaNama,
   );
 }
 
@@ -508,20 +524,24 @@ class KartuPopuler extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  NamaTerverifikasi(k.namaPendek, ukuran: 14),
-                  const SizedBox(height: 2),
+                  NamaTerverifikasi(k.nama, ukuran: 14),
+                  const SizedBox(height: 4),
+                  // Rating dan kategori satu baris supaya kartu tidak padat.
                   Row(
                     children: [
                       const Icon(Ikon.bintang, size: 12, color: CiisWarna.kuningTua),
                       const SizedBox(width: 4),
-                      Text(
-                        k.jumlahUlasan == 0 ? 'Baru' : '${angkaKoma(k.rating)} (${k.jumlahUlasan})',
-                        style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua),
+                      Flexible(
+                        child: Text(
+                          '${k.jumlahUlasan == 0 ? 'Baru' : '${angkaKoma(k.rating)} (${k.jumlahUlasan})'} · ${k.labelHarga}',
+                          style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(k.labelHarga, style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 8),
                   Text(rupiah(k.harga), style: gaya(15, FontWeight.w900)),
                 ],
               ),
@@ -566,7 +586,7 @@ class KartuKosongAkhirPekan extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(k.namaPendek, style: gaya(14, FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(k.nama, style: gaya(14, FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
                     Text.rich(
                       TextSpan(
                         children: [
@@ -627,9 +647,9 @@ class KartuTerakhir extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(k.namaPendek, style: gaya(14, FontWeight.w800), overflow: TextOverflow.ellipsis),
+                  Text(k.nama, style: gaya(14, FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 4),
-                  Text('${k.hargaMulai ? 'mulai ' : ''}${rupiah(k.harga)}', style: gaya(12.5, FontWeight.w600, warna: CiisWarna.teksKedua)),
+                  Text(rupiah(k.harga), style: gaya(12.5, FontWeight.w600, warna: CiisWarna.teksKedua)),
                 ],
               ),
             ),
