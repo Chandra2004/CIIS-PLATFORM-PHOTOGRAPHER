@@ -159,7 +159,10 @@ Future<void> pesanSekarang(BuildContext context, WidgetRef ref, ProfilFotografer
   final semua = p.semuaPaket;
   final pilih = paket ?? (semua.length == 1 ? semua.first : await pilihPaket(context, p));
   if (pilih == null || !context.mounted) return;
-  context.push('/pesan/isi/${p.kartu.slug}?paket=${pilih.id}');
+  // Tanggal yang dipilih di Hasil langsung terisi di kalender (ALUR 3.6 langkah 2).
+  final t = ref.read(filterCariProvider).tanggal;
+  final tanggal = t != null && !t.isBefore(DateUtils.dateOnly(DateTime.now())) ? '&tanggal=${tanggalApi(t)}' : '';
+  context.push('/pesan/isi/${p.kartu.slug}?paket=${pilih.id}$tanggal');
 }
 
 /// Lihat jadwal kosong (C037), lalu langsung ke form pesanan dengan tanggal yang dipilih.
