@@ -56,6 +56,8 @@ abstract final class Ikon {
   static const riwayat = IconData(0xe1a0, fontFamily: _reguler);
   static const tanya = IconData(0xe16c, fontFamily: _tebal);
   static const peta = IconData(0xe31a, fontFamily: _tebal);
+  static const bidik = IconData(0xe1d6, fontFamily: _reguler);
+  static const daftar = IconData(0xe2f2, fontFamily: _tebal);
   static const toga = IconData(0xe62c, fontFamily: _reguler);
   static const keluarga = IconData(0xe68e, fontFamily: _reguler);
   static const konfeti = IconData(0xe81a, fontFamily: _reguler);

@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/tema.dart';
 import '../../core/galat.dart';
 import '../../core/format.dart';
+import '../../core/lokasi.dart';
 import '../../ui/ikon.dart';
 import '../auth/sesi.dart';
 import 'kalender.dart';
 import 'layar_cari.dart';
+import 'layar_peta_hasil.dart';
 import 'model_cari.dart';
 import 'repo_cari.dart';
 import 'widget_cari.dart';
@@ -65,6 +67,10 @@ class LayarHasil extends ConsumerWidget {
     }
 
     return Scaffold(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: (hasil.value?.kartu.isNotEmpty ?? false)
+          ? TombolPetaDaftar(peta: true, onTap: () => context.push('/hasil/peta'))
+          : null,
       body: SafeArea(
         child: Column(
           children: [
@@ -270,15 +276,20 @@ class LayarHasil extends ConsumerWidget {
             for (final u in Urutan.values)
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: CiisJarak.tepiLayar),
-                enabled: u != Urutan.terdekat,
                 title: Text(u.label, style: gaya(15.5, FontWeight.w800)),
                 subtitle: u == Urutan.terdekat
-                    ? Text('Butuh lokasi acara, segera tersedia', style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua))
+                    ? Text('Dari lokasimu sekarang', style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua))
                     : (u.keterangan == null ? null : Text(u.keterangan!, style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua))),
                 trailing: f.urutan == u ? const Icon(Ikon.centangLingkaran, size: 24) : null,
-                onTap: () {
-                  ref.read(filterCariProvider.notifier).ganti(f.salin(urutan: u));
+                onTap: () async {
                   Navigator.pop(c);
+                  // Terdekat butuh lokasi HP (izin lokasi opsional, ALUR 3.5); ditolak: urutan tidak berubah.
+                  final titik = u == Urutan.terdekat && f.lat == null ? await lokasiSekarang() : null;
+                  if (u == Urutan.terdekat && f.lat == null && titik == null) {
+                    if (context.mounted) tampilPesan(context, 'Izinkan lokasi untuk mengurutkan dari yang terdekat.');
+                    return;
+                  }
+                  ref.read(filterCariProvider.notifier).ganti(ref.read(filterCariProvider).salin(urutan: u, titik: titik));
                 },
               ),
             const SizedBox(height: CiisJarak.md),

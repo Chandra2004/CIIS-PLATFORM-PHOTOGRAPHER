@@ -164,6 +164,8 @@ class IsianPesanan {
     this.lokasi = '',
     this.catatan,
     this.bolehPortofolio = true,
+    this.lat,
+    this.lng,
   });
 
   final int idFotografer;
@@ -176,6 +178,10 @@ class IsianPesanan {
   final String? catatan;
   final bool bolehPortofolio;
 
+  /// Titik dari Pilih di peta; kosong kalau lokasi hanya diketik.
+  final double? lat;
+  final double? lng;
+
   Map<String, dynamic> keJson() => {
     'photographer_id': idFotografer,
     'package_id': idPaket,
@@ -185,6 +191,8 @@ class IsianPesanan {
     'location_text': lokasi,
     if ((catatan ?? '').trim().isNotEmpty) 'note': catatan!.trim(),
     'portfolio_allowed': bolehPortofolio,
+    'lat': ?lat,
+    'lng': ?lng,
   };
 }
 

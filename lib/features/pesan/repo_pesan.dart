@@ -23,6 +23,12 @@ class RepoPesan {
     return [for (final t in d['data'] as List) '$t'];
   }
 
+  /// Apakah titik lokasi acara ada di kota layanan fotografer, dan kota apa saja yang dilayani.
+  Future<({bool terjangkau, List<String> kota})> jangkauan(String slug, double lat, double lng) async {
+    final d = await minta(() => _api.get('/photographers/$slug/reach', queryParameters: {'lat': lat, 'lng': lng}));
+    return (terjangkau: d['reachable'] == true, kota: [for (final k in d['cities'] as List) '$k']);
+  }
+
   Future<List<PilihanVoucher>> voucher(int idFotografer, int idPaket) async {
     final d = await mintaUtuh(
       () => _api.get('/vouchers/available', queryParameters: {'photographer_id': idFotografer, 'package_id': idPaket}),

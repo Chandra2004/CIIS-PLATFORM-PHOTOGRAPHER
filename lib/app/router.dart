@@ -15,6 +15,7 @@ import '../features/cari/layar_beranda.dart';
 import '../features/kenal/layar_pengenalan.dart';
 import '../features/cari/layar_cari.dart';
 import '../features/cari/layar_hasil.dart';
+import '../features/cari/layar_peta_hasil.dart';
 import '../features/cari/layar_profil_fotografer.dart';
 import '../features/cari/model_cari.dart';
 import '../features/mitra/layar_balasan_otomatis.dart';
@@ -165,6 +166,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/mitra/balasan-otomatis', builder: (_, _) => const LayarBalasanOtomatis()),
       GoRoute(path: '/cari', builder: (_, _) => const LayarCari()),
       GoRoute(path: '/hasil', builder: (_, _) => const LayarHasil()),
+      GoRoute(path: '/hasil/peta', builder: (_, _) => const LayarPetaHasil()),
       GoRoute(path: '/favorit', builder: (_, _) => const LayarFavorit()),
       GoRoute(
         path: '/fotografer/:slug',
@@ -193,6 +195,7 @@ bool _rutePublik(String lokasi) =>
     lokasi == '/beranda' ||
     lokasi == '/cari' ||
     lokasi == '/hasil' ||
+    lokasi == '/hasil/peta' ||
     lokasi == '/foto' ||
     lokasi.startsWith('/bandingkan') ||
     lokasi.startsWith('/fotografer/');

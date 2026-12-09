@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/tema.dart';
 import '../../core/format.dart';
 import '../../core/galat.dart';
+import '../../core/lokasi.dart';
 import '../../ui/ikon.dart';
 import '../cari/kalender.dart';
 import '../cari/model_cari.dart';
 import '../cari/repo_cari.dart';
 import '../cari/widget_cari.dart';
+import 'layar_pilih_lokasi.dart';
 import 'model_pesan.dart';
 import 'repo_pesan.dart';
 
@@ -106,6 +108,9 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
   bool _portofolio = true;
   String? _salahLokasi;
 
+  /// Titik dari Pilih di peta. Dilepas kalau kolom lokasi diketik ulang, supaya titik tidak beda dengan teksnya.
+  Titik? _titik;
+
   @override
   void initState() {
     super.initState();
@@ -165,6 +170,39 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
     }
   }
 
+  /// Pilih di peta (C042), lalu cek kota layanan fotografer (C136 kalau di luar).
+  Future<void> _pilihDiPeta(ProfilFotografer p) async {
+    FocusScope.of(context).unfocus();
+    while (mounted) {
+      final l = await Navigator.push<LokasiPeta>(context, MaterialPageRoute(builder: (_) => LayarPilihLokasi(awal: _titik)));
+      if (l == null || !mounted) return;
+      try {
+        final j = await ref.read(repoPesanProvider).jangkauan(p.kartu.slug, l.titik.lat, l.titik.lng);
+        if (!mounted) return;
+        if (j.terjangkau) {
+          setState(() {
+            _titik = l.titik;
+            _lokasi.text = l.teks;
+            _salahLokasi = null;
+          });
+          return;
+        }
+        final ganti = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(builder: (_) => LayarLokasiBelumTerjangkau(namaFotografer: p.kartu.namaPendek, kota: j.kota)),
+        );
+        if (!mounted) return;
+        if (ganti != true) {
+          if (ganti == false) context.push('/cari');
+          return;
+        }
+      } on GalatApi catch (g) {
+        if (mounted) tampilPesan(context, g.pesan);
+        return;
+      }
+    }
+  }
+
   void _lanjut(ProfilFotografer p, Paket paket) {
     if (_tanggal == null) return tampilPesan(context, 'Pilih tanggal acara dulu.');
     if (_jam == null) return tampilPesan(context, 'Pilih jam mulai dulu.');
@@ -182,6 +220,8 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
       lokasi: _lokasi.text.trim(),
       catatan: _catatan.text,
       bolehPortofolio: _portofolio,
+      lat: _titik?.lat,
+      lng: _titik?.lng,
     );
     context.push('/pesan/ringkasan', extra: (isian: isian, profil: p, jenis: paket.nama));
   }
@@ -387,7 +427,14 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
           const SizedBox(height: 8),
           TextField(
             controller: _lokasi,
-            onChanged: (_) => _salahLokasi == null ? null : setState(() => _salahLokasi = null),
+            onChanged: (_) {
+              if (_salahLokasi != null || _titik != null) {
+                setState(() {
+                  _salahLokasi = null;
+                  _titik = null;
+                });
+              }
+            },
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
               hintText: 'Nama gedung, taman, atau alamat',
@@ -395,8 +442,14 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
               errorText: _salahLokasi,
             ),
           ),
-          const SizedBox(height: 4),
-          Text('Pilih di peta segera tersedia.', style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _pilihDiPeta(p),
+              icon: Icon(_titik == null ? Ikon.peta : Ikon.centangLingkaran, size: 18),
+              label: Text(_titik == null ? 'Pilih di peta' : 'Titik di peta terpasang · Ubah'),
+            ),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _catatan,

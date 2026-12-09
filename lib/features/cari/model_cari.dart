@@ -27,6 +27,8 @@ class KartuFotografer {
     this.tanggalKosong = const [],
     this.kosongPada,
     this.jumlahJamKosong = 0,
+    this.lat,
+    this.lng,
   });
 
   factory KartuFotografer.dariJson(Map<String, dynamic> j) => KartuFotografer(
@@ -49,6 +51,8 @@ class KartuFotografer {
     tanggalKosong: [for (final t in (j['free_dates'] as List? ?? const [])) DateTime.parse('$t')],
     kosongPada: j['free_date'] == null ? null : DateTime.parse(j['free_date'] as String),
     jumlahJamKosong: j['free_hours'] == null ? 0 : _int(j['free_hours']),
+    lat: j['lat'] == null ? null : _desimal(j['lat']),
+    lng: j['lng'] == null ? null : _desimal(j['lng']),
   );
 
   final int id;
@@ -78,6 +82,10 @@ class KartuFotografer {
   final DateTime? kosongPada;
   final int jumlahJamKosong;
 
+  /// Titik pin di Peta: area dasar fotografer, dibulatkan sekitar 1 km.
+  final double? lat;
+  final double? lng;
+
   /// "Prewedding · mulai" atau "Prewedding"; kata "mulai" hanya kalau paketnya lebih dari satu (RULES 2).
   /// Nama kategori dipendekkan ke kata pertama, seperti desain: "Prewedding & Pernikahan" jadi "Prewedding".
   /// Kategori di atas harga ("Prewedding"). Tanpa kata "mulai" (diputuskan user 8 Des): harga = paket termurah.
@@ -103,6 +111,8 @@ class KartuFotografer {
     tanggalKosong: tanggalKosong,
     kosongPada: kosongPada,
     jumlahJamKosong: jumlahJamKosong,
+    lat: lat,
+    lng: lng,
   );
 }
 
@@ -133,6 +143,8 @@ class FilterCari {
     this.hargaMaks,
     this.ratingMin,
     this.hanyaInstan = false,
+    this.lat,
+    this.lng,
   });
 
   final int? kotaId;
@@ -149,6 +161,10 @@ class FilterCari {
   final int? hargaMaks;
   final double? ratingMin;
   final bool hanyaInstan;
+
+  /// Lokasi HP untuk urutan Terdekat (ALUR 3.5: izin lokasi opsional).
+  final double? lat;
+  final double? lng;
 
   /// Tanggal boleh kosong: berarti tanggal fleksibel (Kapan saja), dipilih saat memesan.
   bool get lengkap => kotaId != null;
@@ -169,6 +185,7 @@ class FilterCari {
     int? Function()? hargaMaks,
     double? Function()? ratingMin,
     bool? hanyaInstan,
+    ({double lat, double lng})? titik,
     bool fleksibel = false,
   }) => FilterCari(
     kotaId: kotaId ?? this.kotaId,
@@ -183,6 +200,8 @@ class FilterCari {
     hargaMaks: hargaMaks != null ? hargaMaks() : this.hargaMaks,
     ratingMin: ratingMin != null ? ratingMin() : this.ratingMin,
     hanyaInstan: hanyaInstan ?? this.hanyaInstan,
+    lat: titik?.lat ?? lat,
+    lng: titik?.lng ?? lng,
   );
 
   /// Filter di lembar Filter dikosongkan (tombol Reset).
@@ -200,6 +219,8 @@ class FilterCari {
     'max_price': ?hargaMaks,
     'min_rating': ?ratingMin,
     if (hanyaInstan) 'instant_only': 1,
+    'lat': ?lat,
+    'lng': ?lng,
     'page': halaman,
   };
 
@@ -216,11 +237,13 @@ class FilterCari {
       other.hargaMin == hargaMin &&
       other.hargaMaks == hargaMaks &&
       other.ratingMin == ratingMin &&
-      other.hanyaInstan == hanyaInstan;
+      other.hanyaInstan == hanyaInstan &&
+      other.lat == lat &&
+      other.lng == lng;
 
   @override
   int get hashCode =>
-      Object.hash(kotaId, tanggal, kategoriId, jenisFotoId, kata, persis, urutan, hargaMin, hargaMaks, ratingMin, hanyaInstan);
+      Object.hash(kotaId, tanggal, kategoriId, jenisFotoId, kata, persis, urutan, hargaMin, hargaMaks, ratingMin, hanyaInstan, lat, lng);
 }
 
 String _tgl(DateTime t) => '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';

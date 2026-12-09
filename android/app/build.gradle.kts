@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Kunci Maps dari android/kunci.properties (tidak masuk git; local.properties ditulis ulang oleh Flutter).
+val propertiLokal = Properties().apply {
+    rootProject.file("kunci.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -26,6 +33,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["kunciMaps"] = propertiLokal.getProperty("MAPS_API_KEY", "")
     }
 
     // Dua aplikasi dari satu proyek (ARCHITECTURE bagian 1): flutter run --flavor ciis -t lib/main_ciis.dart
