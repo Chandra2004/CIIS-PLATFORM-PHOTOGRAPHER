@@ -272,6 +272,18 @@ class CariController extends Controller
         ]]);
     }
 
+    /** GET /photographers/{slug}/reach?lat=&lng=: apakah titik lokasi acara ada di kota layanan fotografer. */
+    public function jangkauan(Request $request, string $slug): JsonResponse
+    {
+        $p = $this->temukan($slug);
+        $d = $request->validate(['lat' => ['required', 'numeric', 'between:-90,90'], 'lng' => ['required', 'numeric', 'between:-180,180']]);
+
+        return response()->json(['data' => [
+            'reachable' => $this->cari->terjangkau($p, (float) $d['lat'], (float) $d['lng']),
+            'cities' => $p->cities()->pluck('name')->all(),
+        ]]);
+    }
+
     /** GET /photographers/{slug}/slots?date=&package_id=: jam mulai yang masih kosong sepanjang durasi paket. */
     public function slot(Request $request, string $slug): JsonResponse
     {

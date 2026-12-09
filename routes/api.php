@@ -98,6 +98,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('photographers/{slug}', 'tampil')->name('photographers.show');
         Route::get('photographers/{slug}/availability', 'ketersediaan')->name('photographers.availability');
         Route::get('photographers/{slug}/slots', 'slot')->name('photographers.slots');
+        Route::get('photographers/{slug}/reach', 'jangkauan')->name('photographers.reach');
         Route::get('photographers/{slug}/reviews', 'ulasan')->name('photographers.reviews');
         Route::get('photographers/{slug}/alternatives', 'alternatif')->name('photographers.alternatives');
     });

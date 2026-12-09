@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\PengingatBayar;
 use App\Models\BankAccount;
 use App\Models\City;
 use App\Models\District;
@@ -12,9 +13,12 @@ use App\Models\User;
 use App\Models\Voucher;
 use App\Services\Bayar\GerbangBayarMidtrans;
 use App\Services\Bayar\GerbangBayarPalsu;
+use App\Services\LayananPesanan;
 use Carbon\CarbonInterface;
 use Database\Seeders\KatalogSeeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
@@ -262,14 +266,14 @@ it('memotong komisi 5% dari harga paket setelah voucher, maksimal Rp100.000, dan
     expect($o->commission_rate)->toBe(5)->and($o->commission_amount)->toBe(15000)->and($o->photographer_net)->toBe(285000);
 
     $o->update(['package_price' => 3000000, 'total' => 3000000]);
-    expect(app(App\Services\LayananPesanan::class)->komisi($this->brian, 3000000))->toBe(['rate' => 5, 'amount' => 100000]);
+    expect(app(LayananPesanan::class)->komisi($this->brian, 3000000))->toBe(['rate' => 5, 'amount' => 100000]);
 
     $this->brian->update(['pro_until' => now()->addMonth()]);
-    expect(app(App\Services\LayananPesanan::class)->komisi($this->brian->fresh(), 300000))->toBe(['rate' => 0, 'amount' => 0]);
+    expect(app(LayananPesanan::class)->komisi($this->brian->fresh(), 300000))->toBe(['rate' => 0, 'amount' => 0]);
 });
 
 it('menulis aturan batal satu baris dan memilih metode bayar terakhir di ringkasan', function () {
-    $tanggal = \Illuminate\Support\Carbon::parse($this->tanggal);
+    $tanggal = Carbon::parse($this->tanggal);
     $r = $this->postJson('/api/v1/orders/quote', isianPesan())->assertOk()->assertJsonPath('data.last_payment_method', null);
     $batas = $tanggal->copy()->subDays(7);
     expect($r->json('data.cancel_rule'))->toBe($batas->isAfter(today())
@@ -284,17 +288,17 @@ it('menulis aturan batal satu baris dan memilih metode bayar terakhir di ringkas
 });
 
 it('mengirim email Selesaikan pembayaranmu sekali, 5 menit sebelum batas bayar', function () {
-    \Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
     $this->postJson('/api/v1/orders', isianPesan())->assertCreated();
 
     $this->travel(9)->minutes();
     $this->artisan('ciis:bersihkan-pesanan');
-    \Illuminate\Support\Facades\Mail::assertNothingSent();
+    Mail::assertNothingSent();
 
     $this->travel(2)->minutes();
     $this->artisan('ciis:bersihkan-pesanan');
     $this->artisan('ciis:bersihkan-pesanan');
-    \Illuminate\Support\Facades\Mail::assertSent(App\Mail\PengingatBayar::class, 1);
+    Mail::assertSent(PengingatBayar::class, 1);
 });
 
 it('menyimpan pesan otomatis saat Offline tanpa menghapus isinya saat dimatikan', function () {
@@ -308,4 +312,22 @@ it('menyimpan pesan otomatis saat Offline tanpa menghapus isinya saat dimatikan'
         ->assertJsonPath('data.auto_reply_offline_on', false)->assertJsonPath('data.auto_reply_offline', 'Saya balas besok pagi ya.');
 
     $this->putJson('/api/v1/mitra/status', ['is_online' => false, 'auto_reply_offline' => str_repeat('a', 301)])->assertStatus(422);
+});
+
+it('menolak lokasi acara di luar kota layanan fotografer dan memberi tahu kota yang dilayani', function () {
+    // Taman Bungkul (Wonokromo, Surabaya) terjangkau; Malang (sekitar 80 km) tidak.
+    $this->getJson("/api/v1/photographers/{$this->brian->slug}/reach?lat=-7.2913&lng=112.7398")->assertOk()
+        ->assertJsonPath('data.reachable', true)->assertJsonPath('data.cities', ['Surabaya']);
+    $this->getJson("/api/v1/photographers/{$this->brian->slug}/reach?lat=-7.9666&lng=112.6326")->assertOk()
+        ->assertJsonPath('data.reachable', false)->assertJsonPath('data.cities', ['Surabaya']);
+
+    $this->postJson('/api/v1/orders', isianPesan(['lat' => -7.9666, 'lng' => 112.6326]))
+        ->assertStatus(409)->assertJsonPath('error.code', 'lokasi_belum_terjangkau')->assertJsonPath('error.cities', ['Surabaya']);
+    $this->postJson('/api/v1/orders', isianPesan(['lat' => -7.2913, 'lng' => 112.7398]))->assertCreated();
+    expect((float) Order::first()->lat)->toBe(-7.2913);
+});
+
+it('menampilkan titik fotografer di kartu hasil dengan koordinat yang dibulatkan', function () {
+    $kartu = $this->getJson("/api/v1/photographers?city_id={$this->brian->cities()->value('cities.id')}")->assertOk()->json('data.0');
+    expect($kartu['lat'])->toBe(-7.29)->and($kartu['lng'])->toBe(112.74);
 });

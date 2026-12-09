@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\StatusPesanan as S;
 use App\Exceptions\GalatApi;
+use App\Mail\PengingatBayar;
 use App\Models\Order;
 use App\Models\OrderEvent;
 use App\Models\Payment;
@@ -12,12 +13,11 @@ use App\Models\Refund;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\VoucherUse;
-use App\Mail\PengingatBayar;
-use Illuminate\Support\Facades\Mail;
 use App\Services\Bayar\GerbangBayar;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 /**
  * Pesan dan bayar (ALUR 3.6 dan 3.7, RULES 2, PRD 4.9).
@@ -175,6 +175,9 @@ class LayananPesanan
             $h = $this->hitung($pengguna, $d);
             /** @var Photographer $p */
             $p = $h['photographer'];
+            if (isset($d['lat'], $d['lng']) && ! $this->cari->terjangkau($p, (float) $d['lat'], (float) $d['lng'])) {
+                throw new GalatApi('lokasi_belum_terjangkau', 'Lokasi acara di luar kota layanan fotografer ini.', 409, ['cities' => $p->cities()->pluck('name')->all()]);
+            }
 
             $pesanan = Order::create([
                 'code' => $this->kodeBaru(),
@@ -189,7 +192,7 @@ class LayananPesanan
                 'start_time' => $h['start_time'],
                 'end_time' => $h['end_time'],
                 'duration_hours' => $h['duration'],
-                // Tanpa peta (Google Maps belum dipasang), titik lokasi memakai area dasar fotografer.
+                // Lokasi diketik tanpa titik peta: titik memakai area dasar fotografer.
                 'location_text' => trim($d['location_text']),
                 'lat' => $d['lat'] ?? $p->base_lat ?? -7.2575,
                 'lng' => $d['lng'] ?? $p->base_lng ?? 112.7521,

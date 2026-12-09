@@ -6,6 +6,7 @@ use App\Enums\StatusPengajuan;
 use App\Exceptions\GalatApi;
 use App\Models\Category;
 use App\Models\City;
+use App\Models\District;
 use App\Models\Photographer;
 use App\Models\PhotoType;
 use App\Models\SearchHistory;
@@ -160,6 +161,9 @@ class LayananCari
             'is_pro' => $p->isPro(),
             'is_favorite' => in_array($p->id, $favorit, true),
             'distance_km' => $jarak,
+            // Titik di peta Hasil: area dasar dibulatkan sekitar 1 km, bukan alamat persis fotografer.
+            'lat' => $p->base_lat === null ? null : round((float) $p->base_lat, 2),
+            'lng' => $p->base_lng === null ? null : round((float) $p->base_lng, 2),
             'price' => (int) ($termurah?->price ?? 0),
             'price_is_from' => $paket->count() > 1,
             'category' => $termurah?->category?->name,
@@ -224,17 +228,34 @@ class LayananCari
     }
 
     /** Jarak dari kecamatan area dasar ke lokasi acara atau HP pelanggan, dibulatkan (RULES 2). */
+    /**
+     * Kota layanan fotografer yang menjangkau titik ini, atau null kalau tidak ada.
+     * shortcut: kota sebuah titik = kota kecamatan terdekat dalam 10 km (belum ada batas wilayah kota); ganti dengan poligon kota saat kota layanan bertambah.
+     */
+    public function terjangkau(Photographer $p, float $lat, float $lng): bool
+    {
+        $terdekat = District::all()->map(fn (District $k) => [$k->city_id, $this->km((float) $k->lat, (float) $k->lng, $lat, $lng)])
+            ->sortBy(1)->first();
+
+        return $terdekat !== null && $terdekat[1] <= 10 && $p->cities()->whereKey($terdekat[0])->exists();
+    }
+
+    private function km(float $lat1, float $lng1, float $lat2, float $lng2): float
+    {
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+        $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
+
+        return 6371 * 2 * atan2(sqrt($a), sqrt(1 - $a));
+    }
+
     public function jarak(Photographer $p, $lat, $lng): ?int
     {
         if ($lat === null || $lng === null || $p->base_lat === null) {
             return null;
         }
-        $r = 6371;
-        $dLat = deg2rad((float) $lat - (float) $p->base_lat);
-        $dLng = deg2rad((float) $lng - (float) $p->base_lng);
-        $a = sin($dLat / 2) ** 2 + cos(deg2rad((float) $p->base_lat)) * cos(deg2rad((float) $lat)) * sin($dLng / 2) ** 2;
 
-        return max(1, (int) round($r * 2 * atan2(sqrt($a), sqrt(1 - $a))));
+        return max(1, (int) round($this->km((float) $p->base_lat, (float) $p->base_lng, (float) $lat, (float) $lng)));
     }
 
     public function sampul(Photographer $p): ?string
