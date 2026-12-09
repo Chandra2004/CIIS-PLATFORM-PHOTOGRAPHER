@@ -159,9 +159,10 @@ class LayananPesanan
      *
      * @param  array  $d  isian hitung() ditambah location_text, lat, lng, note, portfolio_allowed
      */
-    public function buat(User $pengguna, array $d): array
+    public function buat(User $pengguna, array $d): Order
     {
         $this->tolakKalauDijeda($pengguna);
+        $metode = $this->metode($pengguna, $d['payment_method'] ?? null);
         $menunggu = Order::where('customer_id', $pengguna->id)->where('status', S::MenungguPembayaran)->where('hold_expires_at', '>', now())->get();
         if ($menunggu->count() >= $this->aturan('maks_menunggu_bayar')) {
             throw new GalatApi('batas_menunggu_bayar', 'Selesaikan pembayaran dulu. Bayar atau batalkan salah satunya.', 409, [
@@ -221,16 +222,69 @@ class LayananPesanan
             return [$pesanan, $bayar];
         });
 
-        // Transaksi dibuat di luar transaksi database: kalau penyedia gagal, pesanan dibatalkan dan jam dilepas.
+        // Tagihan dibuat di luar transaksi database: kalau penyedia gagal, pesanan dibatalkan dan jam dilepas.
         try {
-            $hasil = $this->gerbang->buat($bayar, $pesanan);
+            $this->tagih($bayar, $pesanan, $metode);
         } catch (\Throwable $e) {
             $this->lepas($pesanan, S::Dibatalkan, 'sistem', ['alasan' => 'pembayaran_gagal_dibuat']);
-            throw $e instanceof GalatApi ? $e : new GalatApi('pembayaran_gagal_dibuat', 'Halaman pembayaran belum bisa dibuka. Coba lagi sebentar lagi.', 502);
+            throw $e instanceof GalatApi ? $e : new GalatApi('pembayaran_gagal_dibuat', 'Tagihan belum bisa dibuat. Coba lagi sebentar lagi.', 502);
         }
-        $bayar->update(['snap_token' => $hasil['token'], 'raw' => ['redirect_url' => $hasil['redirect_url']]]);
 
-        return ['order' => $pesanan->fresh(), 'snap_token' => $hasil['token'], 'snap_redirect_url' => $hasil['redirect_url']];
+        return $pesanan->fresh();
+    }
+
+    /** Metode pilihan pelanggan; kosong = metode terakhir, pelanggan baru QRIS (RULES 48). */
+    private function metode(User $pengguna, ?string $pilihan): string
+    {
+        if ($pilihan !== null) {
+            if (! in_array($pilihan, GerbangBayar::METODE, true)) {
+                throw new GalatApi('metode_tidak_tersedia', 'Metode bayar ini belum tersedia.', 422);
+            }
+
+            return $pilihan;
+        }
+
+        return in_array($pengguna->last_payment_method, GerbangBayar::METODE, true) ? $pengguna->last_payment_method : 'qris';
+    }
+
+    private function tagih(Payment $bayar, Order $pesanan, string $metode): void
+    {
+        $petunjuk = $this->gerbang->buat($bayar, $pesanan, $metode);
+        $bayar->update(['transaction_id' => $petunjuk['transaction_id'], 'method' => $metode, 'raw' => ['petunjuk' => $petunjuk]]);
+    }
+
+    /**
+     * Ganti metode selama Menunggu pembayaran (Ganti metode, Coba metode lain): tagihan baru dengan nomor urut
+     * berikutnya, lalu tagihan lama dibatalkan. Metode sama dan tagihan masih aktif: tagihan yang ada dipakai lagi.
+     */
+    public function gantiMetode(Order $pesanan, string $pilihan): Order
+    {
+        $metode = $this->metode($pesanan->customer, $pilihan);
+        $pesanan = $this->sinkronkan($pesanan);
+        if ($pesanan->status !== S::MenungguPembayaran) {
+            throw new GalatApi('status_berubah', 'Pesanan ini sudah dibayar atau sudah tidak aktif.', 409);
+        }
+        $lama = $pesanan->pembayaranTerakhir();
+        if ($lama?->status === 'pending' && $lama->method === $metode && isset($lama->raw['petunjuk'])) {
+            return $pesanan;
+        }
+        $baru = Payment::create([
+            'payable_type' => 'order', 'payable_id' => $pesanan->id, 'amount' => $pesanan->total,
+            'midtrans_order_id' => $pesanan->code.'-'.($pesanan->payments()->count() + 1),
+        ]);
+        try {
+            $this->tagih($baru, $pesanan, $metode);
+        } catch (\Throwable $e) {
+            $baru->delete();
+            throw $e instanceof GalatApi ? $e : new GalatApi('pembayaran_gagal_dibuat', 'Tagihan belum bisa dibuat. Coba lagi sebentar lagi.', 502);
+        }
+        if ($lama?->status === 'pending') {
+            // Kalau tagihan lama ternyata sempat dibayar, notifikasinya tetap diterima dan bayar dua kali dikembalikan (PRD 4.9).
+            $this->gerbang->batal($lama->midtrans_order_id);
+            $lama->update(['status' => 'deny']);
+        }
+
+        return $pesanan->fresh();
     }
 
     /** Notifikasi dari penyedia (webhook) atau hasil pengecekan status. Aman dikirim berulang (idempoten). */
@@ -263,7 +317,7 @@ class LayananPesanan
                 return; // notifikasi ganda atau sudah lunas: tidak diproses dua kali
             }
             $bayar->update([
-                'status' => $status, 'method' => $n['payment_type'] ?? $bayar->method, 'raw' => ($bayar->raw ?? []) + ['notifikasi' => $n],
+                'status' => $status, 'method' => $bayar->method ?? ($n['payment_type'] ?? null), 'raw' => array_merge($bayar->raw ?? [], ['notifikasi' => $n]),
                 'paid_at' => $status === 'settlement' ? now() : $bayar->paid_at,
             ]);
             $pesanan = Order::whereKey($bayar->payable_id)->lockForUpdate()->first();
@@ -271,8 +325,8 @@ class LayananPesanan
             if ($status === 'settlement') {
                 $this->sudahDibayar($pesanan, $bayar);
                 // Metode yang berhasil jadi metode terakhir, terpilih otomatis di Ringkasan berikutnya (RULES 48).
-                if (! empty($n['payment_type'])) {
-                    User::whereKey($pesanan->customer_id)->update(['last_payment_method' => $n['payment_type']]);
+                if ($bayar->method) {
+                    User::whereKey($pesanan->customer_id)->update(['last_payment_method' => $bayar->method]);
                 }
             } elseif ($status === 'expire' && $pesanan->status === S::MenungguPembayaran) {
                 $this->lepas($pesanan, S::Kedaluwarsa, 'sistem', ['alasan' => 'waktu_bayar_habis']);
@@ -378,8 +432,8 @@ class LayananPesanan
         foreach ($pengingat as $o) {
             $o->update(['payment_reminded_at' => now()]);
             if ($o->customer?->email) {
-                $link = Payment::where('payable_type', 'order')->where('payable_id', $o->id)->latest('id')->first()?->raw['redirect_url'] ?? null;
-                Mail::to($o->customer->email)->send(new PengingatBayar($o, $link));
+                $b = $o->pembayaranTerakhir();
+                Mail::to($o->customer->email)->send(new PengingatBayar($o, $b?->status === 'pending' ? $b->method : null, $b?->raw['petunjuk'] ?? null));
             }
         }
         foreach (Order::where('status', S::MenungguPembayaran)->where('hold_expires_at', '<', now())->get() as $o) {

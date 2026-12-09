@@ -30,6 +30,7 @@ class PesananController extends Controller
                 'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
                 'note' => ['nullable', 'string', 'max:500'],
                 'portfolio_allowed' => ['nullable', 'boolean'],
+                'payment_method' => ['nullable', 'string', 'max:20'],
             ] : []),
         ], [
             'package_id.required' => 'Pilih paket dulu.',
@@ -62,16 +63,21 @@ class PesananController extends Controller
         ]]);
     }
 
-    /** POST /orders: buat pesanan, tahan jam 15 menit, balas alamat halaman bayar. */
+    /** POST /orders: buat pesanan, tahan jam 15 menit, balas petunjuk bayar. */
     public function simpan(Request $request): JsonResponse
     {
-        $hasil = $this->pesanan->buat($request->user(), $this->isian($request, lengkap: true));
+        $pesanan = $this->pesanan->buat($request->user(), $this->isian($request, lengkap: true));
 
-        return response()->json(['data' => [
-            'order' => new PesananResource($hasil['order']),
-            'snap_token' => $hasil['snap_token'],
-            'snap_redirect_url' => $hasil['snap_redirect_url'],
-        ]], 201);
+        return response()->json(['data' => ['order' => new PesananResource($pesanan), 'payment' => PesananResource::bayar($pesanan->pembayaranTerakhir())]], 201);
+    }
+
+    /** POST /orders/{code}/payment: ganti metode bayar selama Menunggu pembayaran. */
+    public function gantiMetode(Request $request, string $code): JsonResponse
+    {
+        $request->validate(['payment_method' => ['required', 'string', 'max:20']]);
+        $pesanan = $this->pesanan->gantiMetode($this->milik($request, $code), $request->string('payment_method')->value());
+
+        return response()->json(['data' => ['order' => new PesananResource($pesanan), 'payment' => PesananResource::bayar($pesanan->pembayaranTerakhir())]]);
     }
 
     /** GET /orders?tab=aktif|selesai */

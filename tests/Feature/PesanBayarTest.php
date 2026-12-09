@@ -97,7 +97,8 @@ it('menghitung harga paket, jatah foto edit dari paket, dan potongan voucher', f
 it('membuat pesanan yang menahan jam 15 menit dan menyembunyikan jam itu dari pelanggan lain', function () {
     $r = $this->postJson('/api/v1/orders', isianPesan())->assertCreated()
         ->assertJsonPath('data.order.status', 'menunggu_pembayaran')->assertJsonPath('data.order.total', 300000);
-    expect($r->json('data.snap_redirect_url'))->toContain('/bayar-palsu/');
+    // Pelanggan baru tanpa pilihan metode: QRIS (RULES 48).
+    expect($r->json('data.payment.method'))->toBe('qris')->and($r->json('data.payment.instructions.simulasi_url'))->toContain('/bayar-palsu/');
     expect(Order::first()->hold_expires_at->between(now()->addMinutes(14), now()->addMinutes(16)))->toBeTrue();
 
     // 09.00 sampai 11.00 ditahan, jeda 1 jam: 08.00 sampai 11.00 tertutup untuk sesi 1 jam.
@@ -203,7 +204,7 @@ it('menyalakan sakelar Online dan menyembunyikan pesanan yang belum dibayar dari
 });
 
 it('menjalankan halaman simulasi bayar sampai pesanan terjadwal', function () {
-    $kode = $this->postJson('/api/v1/orders', isianPesan())->json('data.order.code');
+    $kode = $this->postJson('/api/v1/orders', isianPesan(['payment_method' => 'gopay']))->json('data.order.code');
 
     $this->get("/bayar-palsu/{$kode}-1")->assertOk();
     $this->post("/bayar-palsu/{$kode}-1", ['hasil' => 'berhasil', 'metode' => 'gopay'])->assertRedirect();
@@ -213,26 +214,54 @@ it('menjalankan halaman simulasi bayar sampai pesanan terjadwal', function () {
     $this->get("/bayar-palsu/{$kode}-1")->assertNotFound();
 });
 
-it('memakai Midtrans Snap sandbox saja dan mengecek tanda tangan dengan kunci server', function () {
+it('memakai Midtrans Core API sandbox saja dan mengecek tanda tangan dengan kunci server', function () {
     expect(fn () => new GerbangBayarMidtrans('Mid-server-produksi'))->toThrow(RuntimeException::class, 'sandbox');
 
     config(['ciis.pembayaran.driver' => 'midtrans', 'ciis.pembayaran.midtrans_server_key' => 'SB-Mid-server-uji']);
     Http::fake([
-        'app.sandbox.midtrans.com/snap/v1/transactions' => Http::response(['token' => 'tok123', 'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/tok123']),
-        'api.sandbox.midtrans.com/v2/*' => Http::response(['status_code' => '200', 'transaction_status' => 'settlement', 'gross_amount' => '300000.00', 'payment_type' => 'qris']),
+        'api.sandbox.midtrans.com/v2/charge' => Http::sequence()
+            ->push(['status_code' => '201', 'transaction_id' => 'trx-1', 'va_numbers' => [['bank' => 'bca', 'va_number' => '12345678901']]])
+            ->push(['status_code' => '201', 'transaction_id' => 'trx-2', 'actions' => [['name' => 'generate-qr-code', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/trx-2/qr-code']]]),
+        'api.sandbox.midtrans.com/v2/*/cancel' => Http::response(['status_code' => '200']),
+        'api.sandbox.midtrans.com/v2/*/status' => Http::response(['status_code' => '201', 'transaction_status' => 'pending', 'gross_amount' => '300000.00']),
     ]);
 
-    $r = $this->postJson('/api/v1/orders', isianPesan())->assertCreated()->assertJsonPath('data.snap_token', 'tok123');
+    $r = $this->postJson('/api/v1/orders', isianPesan(['payment_method' => 'bca']))->assertCreated()
+        ->assertJsonPath('data.payment.instructions.va_number', '12345678901')->assertJsonPath('data.payment.instructions.bank', 'bca');
     $kode = $r->json('data.order.code');
-    Http::assertSent(fn ($q) => str_contains($q->url(), '/snap/v1/transactions')
-        && $q['transaction_details']['gross_amount'] === 300000 && $q['transaction_details']['order_id'] === "{$kode}-1");
+    Http::assertSent(fn ($q) => str_ends_with($q->url(), '/v2/charge') && $q['payment_type'] === 'bank_transfer' && $q['bank_transfer']['bank'] === 'bca'
+        && $q['transaction_details'] === ['order_id' => "{$kode}-1", 'gross_amount' => 300000] && $q['custom_expiry']['expiry_duration'] === 15);
+
+    // Ganti ke QRIS: tagihan baru -2, tagihan lama dibatalkan di Midtrans.
+    $this->postJson("/api/v1/orders/{$kode}/payment", ['payment_method' => 'qris'])->assertOk()
+        ->assertJsonPath('data.payment.method', 'qris')->assertJsonPath('data.payment.instructions.qr_url', 'https://api.sandbox.midtrans.com/v2/qris/trx-2/qr-code');
+    Http::assertSent(fn ($q) => str_ends_with($q->url(), "/v2/{$kode}-1/cancel"));
+    expect(Payment::where('midtrans_order_id', "{$kode}-1")->value('status'))->toBe('deny');
 
     // Notifikasi dengan tanda tangan simulasi ditolak saat memakai Midtrans.
-    notifikasi("{$kode}-1", 'settlement', 300000)->assertStatus(403);
-    $n = ['order_id' => "{$kode}-1", 'status_code' => '200', 'gross_amount' => '300000.00', 'transaction_status' => 'settlement'];
+    notifikasi("{$kode}-2", 'settlement', 300000)->assertStatus(403);
+    $n = ['order_id' => "{$kode}-2", 'status_code' => '200', 'gross_amount' => '300000.00', 'transaction_status' => 'settlement', 'payment_type' => 'qris'];
     $n['signature_key'] = hash('sha512', $n['order_id'].$n['status_code'].$n['gross_amount'].'SB-Mid-server-uji');
     $this->postJson('/api/v1/webhooks/midtrans', $n)->assertOk();
-    expect(Order::first()->status->value)->toBe('terjadwal');
+    expect(Order::first()->status->value)->toBe('terjadwal')->and($this->rizal->fresh()->last_payment_method)->toBe('qris');
+});
+
+it('mengganti metode bayar dengan tagihan baru dan menolak metode yang belum tersedia', function () {
+    $this->postJson('/api/v1/orders', isianPesan(['payment_method' => 'ovo']))->assertStatus(422)->assertJsonPath('error.code', 'metode_tidak_tersedia');
+    expect(Order::count())->toBe(0);
+
+    $kode = $this->postJson('/api/v1/orders', isianPesan())->json('data.order.code');
+    // Metode sama: tagihan yang ada dipakai lagi.
+    $this->postJson("/api/v1/orders/{$kode}/payment", ['payment_method' => 'qris'])->assertOk();
+    expect(Payment::count())->toBe(1);
+
+    $this->postJson("/api/v1/orders/{$kode}/payment", ['payment_method' => 'mandiri'])->assertOk()
+        ->assertJsonPath('data.payment.instructions.biller_code', '70012')->assertJsonPath('data.order.payment.method', 'mandiri');
+    expect(Payment::where('midtrans_order_id', "{$kode}-2")->exists())->toBeTrue();
+
+    notifikasi("{$kode}-2", 'settlement', 300000);
+    $this->postJson("/api/v1/orders/{$kode}/payment", ['payment_method' => 'bni'])->assertStatus(409)->assertJsonPath('error.code', 'status_berubah');
+    expect($this->rizal->fresh()->last_payment_method)->toBe('mandiri');
 });
 
 it('menyalin paket ke pesanan sehingga ubah paket tidak mengubah pesanan yang sudah dibuat', function () {

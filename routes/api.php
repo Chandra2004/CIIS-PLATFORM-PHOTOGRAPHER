@@ -43,6 +43,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('orders', 'index')->name('orders.index');
             Route::get('orders/{code}', 'tampil')->name('orders.show');
             Route::get('orders/{code}/payment-status', 'statusBayar')->name('orders.payment-status');
+            Route::post('orders/{code}/payment', 'gantiMetode')->middleware('throttle:10,1')->name('orders.payment');
             Route::post('orders/{code}/cancel', 'batal')->name('orders.cancel');
         });
 

@@ -23,7 +23,7 @@ return [
     'jam_kerja_bawaan' => ['mulai' => '08:00', 'selesai' => '20:00'],
 
     // Pembayaran (ALUR 3.7, RULES 2 dan 7). palsu: simulasi halaman bayar di laptop, tanpa akun Midtrans.
-    // midtrans: Midtrans Snap. Selain di produksi, kunci yang dipakai SELALU sandbox.
+    // midtrans: Midtrans Core API. Selain di produksi, kunci yang dipakai SELALU sandbox.
     'pembayaran' => [
         'driver' => env('PAYMENT_DRIVER', 'palsu'),
         'midtrans_server_key' => env('MIDTRANS_SERVER_KEY'),

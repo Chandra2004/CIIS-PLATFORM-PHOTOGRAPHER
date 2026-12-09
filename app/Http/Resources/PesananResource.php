@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\StatusPesanan as S;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Services\LayananCari;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,6 +19,20 @@ class PesananResource extends JsonResource
         $this->mitra = true;
 
         return $this;
+    }
+
+    /** Status bayar, ditambah petunjuk bayar (QR, nomor VA) untuk pelanggan selama masih menunggu. */
+    public static function bayar(Payment $b, bool $mitra = false): array
+    {
+        $petunjuk = ! $mitra && $b->status === 'pending' ? ($b->raw['petunjuk'] ?? null) : null;
+
+        return [
+            'status' => $b->status,
+            'method' => $b->method,
+            'paid_at' => $b->paid_at?->toIso8601String(),
+            'amount' => (int) $b->amount,
+            'instructions' => $petunjuk ? array_diff_key($petunjuk, ['transaction_id' => 1]) : null,
+        ];
     }
 
     public function toArray(Request $request): array
@@ -63,13 +78,7 @@ class PesananResource extends JsonResource
             'pay_before' => $o->status === S::MenungguPembayaran ? $o->hold_expires_at?->toIso8601String() : null,
             'confirm_before' => $o->status === S::MenungguKonfirmasi ? $o->hold_expires_at?->toIso8601String() : null,
             'cancel_reason' => $o->cancel_reason,
-            'payment' => $bayar ? [
-                'status' => $bayar->status,
-                'method' => $bayar->method,
-                'paid_at' => $bayar->paid_at?->toIso8601String(),
-                'amount' => (int) $bayar->amount,
-                'redirect_url' => $this->mitra ? null : ($bayar->raw['redirect_url'] ?? null),
-            ] : null,
+            'payment' => $bayar ? self::bayar($bayar, $this->mitra) : null,
             'events' => $o->events->map(fn ($e) => ['status' => $e->status, 'actor' => $e->actor_type, 'at' => $e->created_at->toIso8601String()])->values(),
             'created_at' => $o->created_at->toIso8601String(),
         ];

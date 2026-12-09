@@ -3,8 +3,8 @@ import { Head, router } from '@inertiajs/vue3';
 import { PhCheckCircle, PhFlask, PhHourglass, PhWarningCircle } from '@phosphor-icons/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
-// Simulasi Midtrans Snap untuk laptop (PAYMENT_DRIVER=palsu). Bentuknya mengikuti Snap: nominal, nomor pesanan,
-// hitung mundur, dan pilihan metode. Hasilnya dikirim sebagai notifikasi bertanda tangan, sama seperti webhook asli.
+// Simulasi pembayaran Midtrans untuk laptop (PAYMENT_DRIVER=palsu): nominal, nomor pesanan, hitung mundur, dan pilihan hasil.
+// Hasilnya dikirim sebagai notifikasi bertanda tangan, sama seperti webhook asli.
 const props = defineProps({ id: String, nominal: Number, status: String, statusPesanan: String, batas: String, barang: String });
 
 const metode = ref('qris');

@@ -12,7 +12,7 @@ use Inertia\Response;
 
 /**
  * Halaman simulasi pembayaran (PAYMENT_DRIVER=palsu) untuk laptop sebelum kunci sandbox Midtrans dipasang.
- * Meniru hasil Snap lalu mengirim notifikasi bertanda tangan ke penanganan yang sama dengan webhook.
+ * Memilih hasil pembayaran lalu mengirim notifikasi bertanda tangan ke penanganan yang sama dengan webhook.
  */
 class BayarPalsuController extends Controller
 {
@@ -32,7 +32,7 @@ class BayarPalsuController extends Controller
             'id' => $b->midtrans_order_id,
             'nominal' => (int) $b->amount,
             // Status awal pembayaran memang pending; "sedang diproses" baru tampil setelah ada kabar dari simulasi.
-            'status' => $b->status === 'pending' && $b->method === null ? 'baru' : $b->status,
+            'status' => $b->status === 'pending' && ! isset($b->raw['notifikasi']) ? 'baru' : $b->status,
             'statusPesanan' => $o->status->label(),
             'batas' => $o->hold_expires_at?->toIso8601String(),
             'barang' => "{$o->package_name}, {$o->photographer->display_name}",

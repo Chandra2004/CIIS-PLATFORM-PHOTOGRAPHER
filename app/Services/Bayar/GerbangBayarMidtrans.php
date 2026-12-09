@@ -8,7 +8,7 @@ use App\Models\Payment;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-/** Midtrans Snap (https://docs.midtrans.com). Selain di produksi, hanya kunci sandbox (diawali SB-) yang diterima. */
+/** Midtrans Core API (https://docs.midtrans.com/reference/charge-transactions-1). Selain di produksi, hanya kunci sandbox (diawali SB-) yang diterima. */
 class GerbangBayarMidtrans implements GerbangBayar
 {
     public function __construct(private string $kunciServer, private bool $produksi = false)
@@ -21,21 +21,22 @@ class GerbangBayarMidtrans implements GerbangBayar
         }
     }
 
-    private function snap(): string
-    {
-        return $this->produksi ? 'https://app.midtrans.com/snap/v1' : 'https://app.sandbox.midtrans.com/snap/v1';
-    }
-
     private function inti(): string
     {
         return $this->produksi ? 'https://api.midtrans.com/v2' : 'https://api.sandbox.midtrans.com/v2';
     }
 
-    public function buat(Payment $bayar, Order $pesanan): array
+    public function buat(Payment $bayar, Order $pesanan, string $metode): array
     {
         $pesanan->loadMissing('customer', 'photographer');
         $sisaMenit = max(1, (int) ceil(now()->diffInSeconds($pesanan->hold_expires_at) / 60));
-        $jawaban = Http::withBasicAuth($this->kunciServer, '')->acceptJson()->timeout(15)->post($this->snap().'/transactions', [
+        $isi = match ($metode) {
+            'qris' => ['payment_type' => 'qris', 'qris' => ['acquirer' => 'gopay']],
+            'gopay' => ['payment_type' => 'gopay'],
+            'mandiri' => ['payment_type' => 'echannel', 'echannel' => ['bill_info1' => 'Pesanan Ciis', 'bill_info2' => $pesanan->code]],
+            default => ['payment_type' => 'bank_transfer', 'bank_transfer' => ['bank' => $metode]],
+        };
+        $jawaban = Http::withBasicAuth($this->kunciServer, '')->acceptJson()->timeout(15)->post($this->inti().'/charge', $isi + [
             'transaction_details' => ['order_id' => $bayar->midtrans_order_id, 'gross_amount' => (int) $bayar->amount],
             'item_details' => [[
                 'id' => $pesanan->code,
@@ -48,15 +49,33 @@ class GerbangBayarMidtrans implements GerbangBayar
                 'email' => $pesanan->customer->email,
                 'phone' => $pesanan->customer->phone,
             ],
-            // Halaman Snap ikut tutup saat jam yang ditahan habis.
-            'expiry' => ['unit' => 'minutes', 'duration' => $sisaMenit],
+            // Tagihan ikut mati saat jam yang ditahan habis (bawaan VA 24 jam).
+            'custom_expiry' => ['expiry_duration' => $sisaMenit, 'unit' => 'minute'],
         ]);
-        if (! $jawaban->successful()) {
-            report(new RuntimeException('Midtrans menolak transaksi: '.$jawaban->body()));
-            throw new GalatApi('pembayaran_gagal_dibuat', 'Halaman pembayaran belum bisa dibuka. Coba lagi sebentar lagi.', 502);
+        // Core API membalas HTTP 200 dengan status_code di badan; tagihan sah hanya 201.
+        if (! $jawaban->successful() || (string) $jawaban->json('status_code') !== '201') {
+            report(new RuntimeException('Midtrans menolak tagihan: '.$jawaban->body()));
+            throw new GalatApi('pembayaran_gagal_dibuat', 'Tagihan belum bisa dibuat. Coba lagi sebentar lagi.', 502);
         }
+        $aksi = collect($jawaban->json('actions') ?? [])->pluck('url', 'name');
 
-        return ['token' => $jawaban->json('token'), 'redirect_url' => $jawaban->json('redirect_url')];
+        return [
+            'transaction_id' => $jawaban->json('transaction_id'),
+            'qr_url' => $aksi['generate-qr-code'] ?? null,
+            'deeplink' => $aksi['deeplink-redirect'] ?? null,
+            'va_number' => $jawaban->json('va_numbers.0.va_number'),
+            'bank' => $jawaban->json('va_numbers.0.bank'),
+            'biller_code' => $jawaban->json('biller_code'),
+            'bill_key' => $jawaban->json('bill_key'),
+        ];
+    }
+
+    public function batal(string $idTransaksi): void
+    {
+        $jawaban = Http::withBasicAuth($this->kunciServer, '')->acceptJson()->timeout(10)->post($this->inti().'/'.urlencode($idTransaksi).'/cancel');
+        if (! in_array((string) $jawaban->json('status_code'), ['200', '412'], true)) {
+            report(new RuntimeException('Tagihan Midtrans gagal dibatalkan: '.$jawaban->body()));
+        }
     }
 
     public function status(string $idTransaksi): ?array

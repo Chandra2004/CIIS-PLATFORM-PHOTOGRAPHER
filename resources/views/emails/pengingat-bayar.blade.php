@@ -12,10 +12,14 @@
                 {{ $pesanan->event_date->translatedFormat('l, j F Y') }} pukul {{ str_replace(':', '.', substr($pesanan->start_time, 0, 5)) }}.
                 Setelah itu jamnya dilepas untuk orang lain.
             </td></tr>
-            @if ($link)
-            <tr><td style="padding-top:24px">
-                <a href="{{ $link }}" style="display:inline-block;background:#FFD43B;color:#17171C;text-decoration:none;font-weight:800;font-size:15px;padding:14px 24px;border-radius:999px">Bayar sekarang</a>
-            </td></tr>
+            @if (! empty($petunjuk['va_number']))
+            <tr><td style="padding-top:24px;font-size:13px;color:#6E6E78">Nomor virtual account {{ strtoupper($petunjuk['bank'] ?? '') }}</td></tr>
+            <tr><td style="padding-top:4px;font-size:22px;font-weight:900;letter-spacing:1px">{{ $petunjuk['va_number'] }}</td></tr>
+            @elseif (! empty($petunjuk['bill_key']))
+            <tr><td style="padding-top:24px;font-size:13px;color:#6E6E78">Mandiri: kode perusahaan {{ $petunjuk['biller_code'] }}, kode bayar</td></tr>
+            <tr><td style="padding-top:4px;font-size:22px;font-weight:900;letter-spacing:1px">{{ $petunjuk['bill_key'] }}</td></tr>
+            @else
+            <tr><td style="padding-top:24px;font-size:15px;line-height:1.5">Buka aplikasi Ciis, <b>Pesanan</b>, lalu ketuk pesanan ini untuk menampilkan {{ $metode === 'gopay' ? 'tombol Buka GoPay' : 'kode QR' }}.</td></tr>
             @endif
             <tr><td style="padding-top:20px;font-size:13px;line-height:1.5;color:#6E6E78">
                 Total Rp{{ number_format($pesanan->total, 0, ',', '.') }}. Uangmu ditahan Ciis sampai foto kamu terima.
