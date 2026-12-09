@@ -159,7 +159,7 @@ class _LayarPilihMetodeState extends State<_LayarPilihMetode> {
 String judulBayar(String? metode) => switch (metode) {
   'qris' => 'Bayar dengan QRIS',
   'gopay' => 'Bayar dengan GoPay',
-  'mandiri' => 'Transfer Mandiri Virtual Account',
+  'mandiri' => 'Transfer Mandiri VA', // nama lengkap terpotong di layar 412 dp
   'bca' || 'bni' || 'bri' => 'Transfer ${metode!.toUpperCase()} Virtual Account',
   _ => 'Pembayaran',
 };
@@ -418,6 +418,7 @@ class PetunjukBayarIsi extends StatelessWidget {
                 collapsedShape: i == cara.length - 1 ? const Border() : const Border(bottom: BorderSide(color: CiisWarna.garis)),
                 title: Text(saluran, style: gaya(14, FontWeight.w800)),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedAlignment: Alignment.centerLeft,
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (final (n, l) in langkah.indexed)
