@@ -182,6 +182,8 @@ class _KepalaFotoState extends ConsumerState<_KepalaFoto> {
   @override
   Widget build(BuildContext context) {
     final foto = widget.p.fotoSampul.isEmpty ? <String?>[widget.p.kartu.sampul] : widget.p.fotoSampul;
+    // Geser di atas dibatasi 24 foto oleh server; jumlahnya tetap total semua album, sama dengan Semua foto.
+    final total = widget.p.album.fold<int>(0, (n, a) => n + a.foto.length);
     final atas = MediaQuery.paddingOf(context).top;
     Widget tombol(IconData ikon, String label, VoidCallback onTap) => Material(
       color: CiisWarna.latar,
@@ -242,7 +244,7 @@ class _KepalaFotoState extends ConsumerState<_KepalaFoto> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(color: const Color(0xB317171C), borderRadius: BorderRadius.circular(CiisSudut.penuh)),
-                  child: Text('${_hal + 1} / ${foto.length} foto', style: gaya(12, FontWeight.w800, warna: CiisWarna.diAtasTinta)),
+                  child: Text('${_hal + 1} / ${total > foto.length ? total : foto.length} foto', style: gaya(12, FontWeight.w800, warna: CiisWarna.diAtasTinta)),
                 ),
               ),
           ],
