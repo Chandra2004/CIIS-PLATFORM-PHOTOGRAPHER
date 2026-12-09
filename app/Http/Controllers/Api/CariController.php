@@ -243,7 +243,7 @@ class CariController extends Controller
             'reply_time' => null, // dihitung dari chat setelah fitur chat ada
             'booking_mode' => $p->booking_mode,
             'share_url' => rtrim(config('ciis.alamat_publik'), '/').'/'.$p->slug,
-            'header_photos' => $album->flatMap(fn ($a) => collect($a['photos'])->pluck('url'))->take(24)->values(),
+            'header_photos' => $album->flatMap(fn ($a) => collect($a['photos'])->pluck('url'))->values(),
             'packages' => $paket,
             'albums' => $album,
             'equipment' => $p->equipment->map(fn ($e) => ['type' => $e->type, 'name' => $e->brand_model])->values(),
