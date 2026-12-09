@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Otp\PengirimOtp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +48,20 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/** Pengirim palsu: menyimpan kode terakhir supaya uji bisa memakainya. */
+class PengirimOtpUji implements PengirimOtp
+{
+    public array $terkirim = [];
+
+    public function kirim(string $nomor, string $kode, string $saluran): void
+    {
+        $this->terkirim[] = compact('nomor', 'kode', 'saluran');
+    }
+}
+
+function kodeTerakhir(): string
+{
+    return end(test()->pengirim->terkirim)['kode'];
 }

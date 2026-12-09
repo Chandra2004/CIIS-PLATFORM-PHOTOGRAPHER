@@ -63,6 +63,7 @@ Admin keluar otomatis setelah 30 menit tidak aktif. Menu dan halaman mengikuti h
 - Status pesanan hanya berubah lewat `app/Services/OrderStateMachine.php` dan selalu menulis `order_events`.
 - `PAYMENT_DRIVER=palsu` (bawaan lokal): halaman bayar adalah simulasi di `/bayar-palsu/{id}` dengan pilihan berhasil, ditolak bank, masih diproses, dan waktu habis. Tidak pernah aktif di produksi.
 - `PAYMENT_DRIVER=midtrans`: isi `MIDTRANS_SERVER_KEY` dan `MIDTRANS_CLIENT_KEY` dengan kunci **sandbox** (diawali `SB-`). Kunci lain ditolak selama bukan produksi. Webhook Midtrans tidak bisa menjangkau laptop, jadi status juga dicek langsung ke Midtrans saat aplikasi membuka `payment-status` dan oleh `ciis:bersihkan-pesanan`.
+- Masuk dengan Google: isi `GOOGLE_CLIENT_IDS` dengan Client ID dari Google Cloud (OAuth, jenis Web), dipisah koma kalau lebih dari satu. Selama kosong, `/auth/google` selalu menolak dengan `google_tidak_sah`. Uji Pest memakai pemeriksa palsu, jadi tidak butuh internet.
 - Voucher contoh milik Brian: `WISUDAITATS` (Rp50.000, minimal Rp300.000), `LANGGANAN10` (10%), `PREWED11` (kuota habis).
 
 ## Data contoh

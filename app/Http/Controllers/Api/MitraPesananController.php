@@ -38,7 +38,8 @@ class MitraPesananController extends Controller
         $p = $this->fotografer($request);
         $d = $request->validate([
             'is_online' => ['required', 'boolean'],
-            'auto_reply_offline' => ['sometimes', 'nullable', 'string', 'max:300'],
+            'auto_reply_offline_on' => ['sometimes', 'boolean'],
+            'auto_reply_offline' => ['sometimes', 'string', 'min:1', 'max:300'],
         ]);
         // Online baru bisa setelah ada paket aktif dan rekening terverifikasi (ALUR 4.1a).
         if ($d['is_online'] && ($kurang = app(LayananPengajuan::class)->kurangUntukTampil($p)) !== []) {
@@ -46,7 +47,15 @@ class MitraPesananController extends Controller
         }
         $p->update($d);
 
-        return response()->json(['data' => ['is_online' => (bool) $p->is_online, 'auto_reply_offline' => $p->auto_reply_offline]]);
+        return response()->json(['data' => ['is_online' => (bool) $p->is_online] + $this->pesanOtomatis($p)]);
+    }
+
+    /** @return array{auto_reply_offline_on: bool, auto_reply_offline: string} */
+    private function pesanOtomatis(Photographer $p): array
+    {
+        $p->refresh();
+
+        return ['auto_reply_offline_on' => (bool) $p->auto_reply_offline_on, 'auto_reply_offline' => (string) $p->auto_reply_offline];
     }
 
     /** GET /mitra/home: sakelar, sesi berikutnya, ringkasan minggu, pesanan baru, dan pesanan yang perlu dijawab. */
@@ -59,7 +68,7 @@ class MitraPesananController extends Controller
 
         return response()->json(['data' => [
             'is_online' => (bool) $p->is_online,
-            'auto_reply_offline' => $p->auto_reply_offline,
+            ...$this->pesanOtomatis($p),
             'next_session' => $berikutnya ? (new PesananResource($berikutnya))->untukMitra() : null,
             'stats' => [
                 'sessions_this_week' => $q()->whereIn('status', [S::Terjadwal, S::MenungguFoto, S::Selesai])

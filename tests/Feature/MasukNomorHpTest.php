@@ -5,27 +5,11 @@ use App\Services\Otp\PengirimOtp;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\PersonalAccessToken;
 
-/** Pengirim palsu: menyimpan kode terakhir supaya uji bisa memakainya. */
-class PengirimOtpUji implements PengirimOtp
-{
-    public array $terkirim = [];
-
-    public function kirim(string $nomor, string $kode, string $saluran): void
-    {
-        $this->terkirim[] = compact('nomor', 'kode', 'saluran');
-    }
-}
-
 beforeEach(function () {
     $this->pengirim = new PengirimOtpUji;
     $this->app->instance(PengirimOtp::class, $this->pengirim);
     $this->withHeaders(['X-Ciis-App' => 'ciis']);
 });
-
-function kodeTerakhir(): string
-{
-    return end(test()->pengirim->terkirim)['kode'];
-}
 
 function masuk(string $nomor = '0812 3456 7890'): array
 {

@@ -296,3 +296,16 @@ it('mengirim email Selesaikan pembayaranmu sekali, 5 menit sebelum batas bayar',
     $this->artisan('ciis:bersihkan-pesanan');
     \Illuminate\Support\Facades\Mail::assertSent(App\Mail\PengingatBayar::class, 1);
 });
+
+it('menyimpan pesan otomatis saat Offline tanpa menghapus isinya saat dimatikan', function () {
+    $this->actingAs($this->brian->user, 'sanctum');
+    $this->getJson('/api/v1/mitra/home')->assertJsonPath('data.auto_reply_offline_on', true)
+        ->assertJsonPath('data.auto_reply_offline', 'Halo, terima kasih sudah menghubungi. Saya sedang tidak aktif dan akan membalas paling lambat besok pagi.');
+
+    $this->putJson('/api/v1/mitra/status', ['is_online' => false, 'auto_reply_offline' => 'Saya balas besok pagi ya.'])
+        ->assertOk()->assertJsonPath('data.auto_reply_offline', 'Saya balas besok pagi ya.');
+    $this->putJson('/api/v1/mitra/status', ['is_online' => false, 'auto_reply_offline_on' => false])
+        ->assertJsonPath('data.auto_reply_offline_on', false)->assertJsonPath('data.auto_reply_offline', 'Saya balas besok pagi ya.');
+
+    $this->putJson('/api/v1/mitra/status', ['is_online' => false, 'auto_reply_offline' => str_repeat('a', 301)])->assertStatus(422);
+});

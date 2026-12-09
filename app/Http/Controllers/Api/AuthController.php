@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\GalatApi;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PenggunaResource;
+use App\Models\User;
 use App\Services\LayananMasuk;
 use App\Support\NomorHp;
 use Illuminate\Http\JsonResponse;
@@ -35,19 +36,45 @@ class AuthController extends Controller
             'phone' => ['required', 'string', 'max:20'],
             'code' => ['required', 'digits:6'],
             'device_name' => ['required', 'string', 'max:100'],
+            'google_ticket' => ['sometimes', 'nullable', 'string'],
         ], ['code.digits' => 'Kode OTP terdiri dari 6 angka.']);
+
+        return $this->sesi($this->masuk->verifikasi(
+            $this->nomor($data['phone']), $data['code'], $this->aplikasi($request), $data['device_name'], $data['google_ticket'] ?? null,
+        ));
+    }
+
+    /** POST /auth/google: Lanjutkan dengan Google. Akun baru wajib melengkapi nomor HP. */
+    public function google(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'id_token' => ['required', 'string'],
+            'device_name' => ['required', 'string', 'max:100'],
+        ]);
+        $hasil = $this->masuk->masukGoogle($data['id_token'], $this->aplikasi($request), $data['device_name']);
+
+        return isset($hasil['needs_phone']) ? response()->json(['data' => $hasil]) : $this->sesi($hasil);
+    }
+
+    /** @param  array{token: string, is_new: bool, user: User}  $hasil */
+    private function sesi(array $hasil): JsonResponse
+    {
+        return response()->json(['data' => [
+            'token' => $hasil['token'],
+            'is_new' => $hasil['is_new'],
+            'needs_phone' => false,
+            'user' => new PenggunaResource($hasil['user']->load('photographer')),
+        ]]);
+    }
+
+    private function aplikasi(Request $request): string
+    {
         $aplikasi = $request->header('X-Ciis-App');
         if (! in_array($aplikasi, ['ciis', 'mitra'], true)) {
             throw new GalatApi('aplikasi_tidak_dikenal', 'Aplikasi tidak dikenal.', 400);
         }
 
-        $hasil = $this->masuk->verifikasi($this->nomor($data['phone']), $data['code'], $aplikasi, $data['device_name']);
-
-        return response()->json(['data' => [
-            'token' => $hasil['token'],
-            'is_new' => $hasil['is_new'],
-            'user' => new PenggunaResource($hasil['user']->load('photographer')),
-        ]]);
+        return $aplikasi;
     }
 
     public function keluar(Request $request): JsonResponse

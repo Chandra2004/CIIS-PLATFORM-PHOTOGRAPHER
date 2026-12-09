@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function (): void {
     Route::post('auth/otp', [AuthController::class, 'kirimKode'])->name('auth.otp');
     Route::post('auth/verify', [AuthController::class, 'verifikasi'])->name('auth.verify');
+    Route::post('auth/google', [AuthController::class, 'google'])->name('auth.google');
 
     Route::middleware(['auth:sanctum', PerpanjangToken::class])->group(function (): void {
         Route::post('auth/logout', [AuthController::class, 'keluar'])->name('auth.logout');
