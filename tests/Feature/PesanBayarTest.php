@@ -246,6 +246,32 @@ it('memakai Midtrans Core API sandbox saja dan mengecek tanda tangan dengan kunc
     expect(Order::first()->status->value)->toBe('terjadwal')->and($this->rizal->fresh()->last_payment_method)->toBe('qris');
 });
 
+it('tetap melunasi pesanan kalau tagihan lama gagal dibatalkan lalu dibayar', function () {
+    config(['ciis.pembayaran.driver' => 'midtrans', 'ciis.pembayaran.midtrans_server_key' => 'SB-Mid-server-uji']);
+    $vaDibayar = false;
+    Http::fake([
+        'api.sandbox.midtrans.com/v2/charge' => Http::sequence()
+            ->push(['status_code' => '201', 'transaction_id' => 'trx-1', 'va_numbers' => [['bank' => 'bca', 'va_number' => '12345678901']]])
+            ->push(['status_code' => '201', 'transaction_id' => 'trx-2', 'actions' => [['name' => 'generate-qr-code', 'url' => 'https://contoh/qr']]]),
+        'api.sandbox.midtrans.com/v2/*/cancel' => Http::response(['status_code' => '500'], 500),
+        // Tagihan -1 (VA lama) dibayar setelah pelanggan pindah ke QRIS; tagihan -2 tetap menunggu.
+        'api.sandbox.midtrans.com/v2/*/status' => function ($q) use (&$vaDibayar) {
+            $id = explode('/', $q->url())[4];
+
+            return Http::response(['order_id' => $id, 'status_code' => '200', 'gross_amount' => '300000.00', 'payment_type' => 'bank_transfer',
+                'transaction_status' => $vaDibayar && str_ends_with($id, '-1') ? 'settlement' : 'pending']);
+        },
+    ]);
+
+    $kode = $this->postJson('/api/v1/orders', isianPesan(['payment_method' => 'bca']))->json('data.order.code');
+    $this->postJson("/api/v1/orders/{$kode}/payment", ['payment_method' => 'qris'])->assertOk();
+    expect(Payment::where('midtrans_order_id', "{$kode}-1")->value('status'))->toBe('pending');
+
+    $vaDibayar = true;
+    $this->getJson("/api/v1/orders/{$kode}/payment-status")->assertOk();
+    expect(Order::first()->status->value)->toBe('terjadwal');
+});
+
 it('mengganti metode bayar dengan tagihan baru dan menolak metode yang belum tersedia', function () {
     $this->postJson('/api/v1/orders', isianPesan(['payment_method' => 'ovo']))->assertStatus(422)->assertJsonPath('error.code', 'metode_tidak_tersedia');
     expect(Order::count())->toBe(0);

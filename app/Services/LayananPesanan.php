@@ -278,9 +278,9 @@ class LayananPesanan
             $baru->delete();
             throw $e instanceof GalatApi ? $e : new GalatApi('pembayaran_gagal_dibuat', 'Tagihan belum bisa dibuat. Coba lagi sebentar lagi.', 502);
         }
-        if ($lama?->status === 'pending') {
-            // Kalau tagihan lama ternyata sempat dibayar, notifikasinya tetap diterima dan bayar dua kali dikembalikan (PRD 4.9).
-            $this->gerbang->batal($lama->midtrans_order_id);
+        // Tagihan lama ditandai batal hanya kalau penyedia memastikannya. Kalau gagal, tagihan itu tetap pending
+        // dan tetap dicek sinkronkan(): sempat dibayar = pesanan lunas, bayar dua kali dikembalikan (PRD 4.9).
+        if ($lama?->status === 'pending' && $this->gerbang->batal($lama->midtrans_order_id)) {
             $lama->update(['status' => 'deny']);
         }
 
@@ -363,16 +363,18 @@ class LayananPesanan
     /** Tanya status ke penyedia (untuk tombol Cek status dan saat kembali dari halaman bayar). */
     public function sinkronkan(Order $pesanan): Order
     {
-        $bayar = $pesanan->pembayaranTerakhir();
-        if ($bayar && $bayar->status !== 'settlement' && in_array($pesanan->status, [S::MenungguPembayaran, S::Kedaluwarsa], true)) {
-            try {
-                $status = $this->gerbang->status($bayar->midtrans_order_id);
-            } catch (\Throwable $e) {
-                report($e);
-                $status = null;
-            }
-            if ($status) {
-                $this->terimaNotifikasi($status, sudahDipercaya: true);
+        if (in_array($pesanan->status, [S::MenungguPembayaran, S::Kedaluwarsa], true)) {
+            // Semua tagihan yang masih bisa dibayar, termasuk tagihan lama yang gagal dibatalkan saat ganti metode.
+            foreach ($pesanan->payments()->where('status', 'pending')->orderBy('id')->get() as $bayar) {
+                try {
+                    $status = $this->gerbang->status($bayar->midtrans_order_id);
+                } catch (\Throwable $e) {
+                    report($e);
+                    $status = null;
+                }
+                if ($status) {
+                    $this->terimaNotifikasi($status, sudahDipercaya: true);
+                }
             }
         }
         if ($pesanan->fresh()->status === S::MenungguPembayaran && $pesanan->hold_expires_at?->isPast()) {
@@ -387,6 +389,11 @@ class LayananPesanan
     {
         if ($pesanan->status !== S::MenungguPembayaran) {
             throw new GalatApi('status_berubah', 'Pesanan ini sudah dibayar atau sudah tidak aktif.', 409);
+        }
+
+        // Tagihan yang masih aktif ikut dibatalkan supaya nomor VA atau QR-nya tidak bisa dibayar lagi.
+        foreach ($pesanan->payments()->where('status', 'pending')->get() as $b) {
+            $this->gerbang->batal($b->midtrans_order_id);
         }
 
         return $this->lepas($pesanan, S::Dibatalkan, 'pelanggan', ['alasan' => 'dibatalkan_sebelum_bayar'], $pengguna->id);

@@ -28,7 +28,10 @@ class GerbangBayarPalsu implements GerbangBayar
         ];
     }
 
-    public function batal(string $idTransaksi): void {}
+    public function batal(string $idTransaksi): bool
+    {
+        return true;
+    }
 
     public function status(string $idTransaksi): ?array
     {

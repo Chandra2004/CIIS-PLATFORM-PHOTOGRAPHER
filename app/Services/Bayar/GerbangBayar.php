@@ -21,8 +21,8 @@ interface GerbangBayar
      */
     public function buat(Payment $bayar, Order $pesanan, string $metode): array;
 
-    /** Batalkan tagihan yang belum dibayar (saat pelanggan ganti metode). Gagal membatalkan tidak menghentikan proses. */
-    public function batal(string $idTransaksi): void;
+    /** Batalkan tagihan yang belum dibayar. true kalau penyedia memastikan tagihan sudah tidak bisa dibayar. */
+    public function batal(string $idTransaksi): bool;
 
     /** Tanyakan status transaksi ke penyedia. Balasan berbentuk sama dengan notifikasi, atau null kalau belum ada. */
     public function status(string $idTransaksi): ?array;
