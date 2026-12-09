@@ -72,7 +72,9 @@ class GerbangBayarMidtrans implements GerbangBayar
 
     public function batal(string $idTransaksi): void
     {
-        $jawaban = Http::withBasicAuth($this->kunciServer, '')->acceptJson()->timeout(10)->post($this->inti().'/'.urlencode($idTransaksi).'/cancel');
+        $jawaban = Http::withBasicAuth($this->kunciServer, '')->acceptJson()->timeout(10)
+            // Badan harus kosong: Midtrans membalas 500 untuk badan JSON "[]" yang dikirim post() tanpa data.
+            ->withBody('', 'application/json')->post($this->inti().'/'.urlencode($idTransaksi).'/cancel');
         if (! in_array((string) $jawaban->json('status_code'), ['200', '412'], true)) {
             report(new RuntimeException('Tagihan Midtrans gagal dibatalkan: '.$jawaban->body()));
         }
