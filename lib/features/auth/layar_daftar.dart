@@ -11,6 +11,7 @@ import '../../app/flavor.dart';
 import '../../app/tema.dart';
 import '../../core/galat.dart';
 import '../../ui/komponen.dart';
+import 'layar_google.dart';
 import 'repo_auth.dart';
 
 /// Masuk atau daftar dengan nomor HP, satu alur untuk nomor baru dan lama (ALUR 2.2, layar C007 dan M006).
@@ -65,6 +66,8 @@ class _LayarDaftarState extends ConsumerState<LayarDaftar> {
       return;
     }
     setState(() => _memproses = true);
+    // Masuk biasa dengan nomor HP: tiket Google yang tertinggal tidak ikut terkirim.
+    ref.read(tiketGoogleProvider.notifier).pasang(null);
     final nomor = '+62$_angka';
     try {
       final info = await ref.read(repoAuthProvider).mintaKode(nomor, saluran: saluran);
@@ -152,6 +155,19 @@ class _LayarDaftarState extends ConsumerState<LayarDaftar> {
             Center(
               child: TautanTeks('Kirim lewat SMS', onPressed: _memproses ? null : () => _lanjut(saluran: 'sms')),
             ),
+            const SizedBox(height: CiisJarak.md),
+            Row(
+              children: [
+                const Expanded(child: Divider(color: CiisWarna.garis)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text('atau', style: teks.bodySmall?.copyWith(color: CiisWarna.teksKedua)),
+                ),
+                const Expanded(child: Divider(color: CiisWarna.garis)),
+              ],
+            ),
+            const SizedBox(height: CiisJarak.md),
+            const TombolGoogle(),
           ],
         ),
       ),

@@ -73,6 +73,13 @@ class _LayarOtpState extends ConsumerState<LayarOtp> {
       _kode.clear();
       if (g.kode == 'akun_dikunci') {
         context.pushReplacement('/masuk/tunggu', extra: g);
+      } else if (g.kode == 'google_sudah_terhubung') {
+        context.pushReplacement('/masuk/google-terpakai', extra: ref.read(tiketGoogleProvider)?.email);
+        ref.read(tiketGoogleProvider.notifier).pasang(null);
+      } else if (g.kode == 'tiket_google_kedaluwarsa' || g.kode == 'google_lain_tersambung') {
+        ref.read(tiketGoogleProvider.notifier).pasang(null);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(g.pesan)));
+        context.go('/masuk');
       } else {
         setState(() {
           _salah = g.pesan;

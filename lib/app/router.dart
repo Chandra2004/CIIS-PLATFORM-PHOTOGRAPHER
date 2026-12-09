@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/galat.dart';
 import '../features/auth/layar_daftar.dart';
+import '../features/auth/layar_google.dart';
 import '../features/auth/layar_lengkapi_profil.dart';
 import '../features/auth/layar_otp.dart';
 import '../features/auth/layar_tunggu.dart';
@@ -16,6 +17,7 @@ import '../features/cari/layar_cari.dart';
 import '../features/cari/layar_hasil.dart';
 import '../features/cari/layar_profil_fotografer.dart';
 import '../features/cari/model_cari.dart';
+import '../features/mitra/layar_balasan_otomatis.dart';
 import '../features/mitra/layar_mitra.dart';
 import '../features/mitra/layar_siap.dart';
 import '../features/pesan/layar_bayar.dart';
@@ -92,6 +94,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/masuk/google',
+        builder: (_, s) => s.extra is GooglePerluNomor ? LayarLengkapiNomorGoogle(google: s.extra! as GooglePerluNomor) : const LayarDaftar(),
+      ),
+      GoRoute(path: '/masuk/google-terpakai', builder: (_, s) => LayarGoogleTerpakai(email: s.extra as String?)),
+      GoRoute(
         path: '/masuk/tunggu',
         builder: (_, s) => s.extra is GalatApi ? LayarTunggu(galat: s.extra! as GalatApi) : const LayarDaftar(),
       ),
@@ -155,6 +162,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/mitra/paket', builder: (_, _) => const LayarPaketMitra()),
       GoRoute(path: '/mitra/rekening', builder: (_, _) => const LayarRekening()),
+      GoRoute(path: '/mitra/balasan-otomatis', builder: (_, _) => const LayarBalasanOtomatis()),
       GoRoute(path: '/cari', builder: (_, _) => const LayarCari()),
       GoRoute(path: '/hasil', builder: (_, _) => const LayarHasil()),
       GoRoute(path: '/favorit', builder: (_, _) => const LayarFavorit()),

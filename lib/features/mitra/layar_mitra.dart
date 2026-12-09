@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +33,8 @@ class RepoMitra {
     final st = Map<String, dynamic>.from(d['stats'] as Map);
     return BerandaMitra(
       online: d['is_online'] == true,
+      balasanOtomatisNyala: d['auto_reply_offline_on'] != false,
+      balasanOtomatis: d['auto_reply_offline'] as String? ?? '',
       berikutnya: d['next_session'] == null ? null : ps(d['next_session']),
       sesiMingguIni: st['sessions_this_week'] as int? ?? 0,
       perluKirimFoto: st['need_photos'] as int? ?? 0,
@@ -40,6 +43,10 @@ class RepoMitra {
       pesananBaru: [for (final o in d['new_orders'] as List) ps(o)],
     );
   }
+
+  Future<void> simpanBalasanOtomatis({required bool online, required bool nyala, required String isi}) => minta(
+    () => _api.put('/mitra/status', data: {'is_online': online, 'auto_reply_offline_on': nyala, 'auto_reply_offline': isi}),
+  );
 
   Future<bool> ubahOnline(bool online) async =>
       (await minta(() => _api.put('/mitra/status', data: {'is_online': online})))['is_online'] == true;
@@ -60,6 +67,8 @@ class RepoMitra {
 class BerandaMitra {
   const BerandaMitra({
     required this.online,
+    required this.balasanOtomatisNyala,
+    required this.balasanOtomatis,
     this.berikutnya,
     required this.sesiMingguIni,
     required this.perluKirimFoto,
@@ -68,6 +77,8 @@ class BerandaMitra {
     required this.pesananBaru,
   });
   final bool online;
+  final bool balasanOtomatisNyala;
+  final String balasanOtomatis;
   final Pesanan? berikutnya;
   final int sesiMingguIni;
   final int perluKirimFoto;
@@ -190,6 +201,15 @@ class _TabProfilMitra extends ConsumerWidget {
           Text(p?.nama ?? '', style: gaya(17, FontWeight.w900)),
           Text(p?.nomorTampil ?? '', style: gaya(14, FontWeight.w600, warna: CiisWarna.teksKedua)),
           const SizedBox(height: CiisJarak.lg),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Ikon.obrolanTeks),
+            title: Text('Balasan otomatis', style: gaya(15, FontWeight.w700)),
+            subtitle: Text('Saat Offline atau Istirahat', style: gaya(12.5, FontWeight.w600, warna: CiisWarna.teksKedua)),
+            trailing: const Icon(Ikon.caretKanan, size: 18),
+            onTap: () => context.push('/mitra/balasan-otomatis'),
+          ),
+          const SizedBox(height: CiisJarak.md),
           OutlinedButton(onPressed: () => ref.read(sesiProvider.notifier).keluar(), child: const Text('Keluar')),
         ],
       ),
@@ -468,13 +488,27 @@ class LayarPesananMasuk extends ConsumerStatefulWidget {
 class _LayarPesananMasukState extends ConsumerState<LayarPesananMasuk> {
   Pesanan? _p;
   Timer? _detik;
+  final _bunyi = AudioPlayer();
   bool _memproses = false;
 
   @override
   void initState() {
     super.initState();
     ref.read(repoMitraProvider).detail(widget.kode).then((d) => mounted ? setState(() => _p = d.pesanan) : null);
-    // Getar berulang tiap 2 detik sampai dijawab (layar ditutup). Bunyi khusus pesanan butuh paket audio, menyusul.
+    // Bunyi khusus berulang dan getar tiap 2 detik sampai dijawab (layar ditutup). Bunyi memakai jalur
+    // nada dering notifikasi, jadi ikut volume dering dan diam saat HP mode senyap.
+    _bunyi
+      ..setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            usageType: AndroidUsageType.notificationRingtone,
+            contentType: AndroidContentType.sonification,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+        ),
+      )
+      ..setReleaseMode(ReleaseMode.loop)
+      ..play(AssetSource('suara/pesanan-masuk.wav'));
     _detik = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
       if (t.tick.isEven) HapticFeedback.vibrate();
@@ -485,6 +519,7 @@ class _LayarPesananMasukState extends ConsumerState<LayarPesananMasuk> {
   @override
   void dispose() {
     _detik?.cancel();
+    _bunyi.dispose();
     super.dispose();
   }
 
