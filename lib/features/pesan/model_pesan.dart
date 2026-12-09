@@ -76,7 +76,7 @@ class Pesanan {
               status: b['status'] as String,
               metode: b['method'] as String?,
               dibayar: _waktu(b['paid_at']),
-              url: b['redirect_url'] as String?,
+              petunjuk: b['instructions'] is Map ? PetunjukBayar.dariJson(Map<String, dynamic>.from(b['instructions'] as Map)) : null,
             ),
     );
   }
@@ -88,6 +88,7 @@ class Pesanan {
   final String labelStatus;
   final ({int id, String slug, String nama, String namaPendek, String? sampul, bool manual}) fotografer;
   final ({String nama, DateTime? sejak, int jumlahPesanan})? pelanggan;
+
   /// Salinan paket saat dipesan; ubah paket tidak mengubah pesanan ini.
   final String namaPaket;
   final String? keteranganPaket;
@@ -109,14 +110,37 @@ class Pesanan {
   final DateTime? konfirmasiSebelum;
   final String? alasanBatal;
 
-  /// status: pending (belum ada hasil), settlement, deny, expire. metode terisi setelah penyedia mengirim kabar.
-  final ({String status, String? metode, DateTime? dibayar, String? url})? bayar;
+  /// status: pending (tagihan aktif), settlement, deny (gagal atau diganti metode lain), expire.
+  /// metode: qris, gopay, bca, bni, bri, mandiri. petunjuk hanya ada selama tagihan aktif.
+  final ({String status, String? metode, DateTime? dibayar, PetunjukBayar? petunjuk})? bayar;
 
   bool get menungguBayar => status == 'menunggu_pembayaran';
-
-  /// Penyedia sudah memberi kabar "pending" (misalnya transfer VA belum masuk): Pembayaran sedang diproses (C134).
-  bool get sedangDiproses => menungguBayar && bayar?.status == 'pending' && bayar?.metode != null;
   bool get bayarDitolak => menungguBayar && bayar?.status == 'deny';
+}
+
+/// Petunjuk bayar dari Midtrans Core API (ALUR 3.7): QR, deeplink GoPay, nomor VA, atau dua kode Mandiri.
+class PetunjukBayar {
+  const PetunjukBayar({this.qrUrl, this.deeplink, this.nomorVa, this.bank, this.kodePerusahaan, this.kodeBayar, this.simulasiUrl});
+
+  factory PetunjukBayar.dariJson(Map<String, dynamic> j) => PetunjukBayar(
+    qrUrl: j['qr_url'] as String?,
+    deeplink: j['deeplink'] as String?,
+    nomorVa: j['va_number'] as String?,
+    bank: j['bank'] as String?,
+    kodePerusahaan: j['biller_code'] as String?,
+    kodeBayar: j['bill_key'] as String?,
+    simulasiUrl: j['simulasi_url'] as String?,
+  );
+
+  final String? qrUrl;
+  final String? deeplink;
+  final String? nomorVa;
+  final String? bank;
+  final String? kodePerusahaan;
+  final String? kodeBayar;
+
+  /// Hanya di server lokal (PAYMENT_DRIVER=palsu): halaman untuk memilih hasil pembayaran.
+  final String? simulasiUrl;
 }
 
 /// Voucher di lembar Pilih voucher (C180).
@@ -198,7 +222,19 @@ class IsianPesanan {
 
 /// Rincian dari /orders/quote (C191): harga paket dikurangi voucher.
 class Rincian {
-  const Rincian(this.namaPaket, this.hargaPaket, this.lamaJam, this.potongan, this.total, this.jatahEdit, this.jamSelesai, this.labelVoucher, {this.keteranganPaket, this.aturanBatal, this.metodeTerakhir});
+  const Rincian(
+    this.namaPaket,
+    this.hargaPaket,
+    this.lamaJam,
+    this.potongan,
+    this.total,
+    this.jatahEdit,
+    this.jamSelesai,
+    this.labelVoucher, {
+    this.keteranganPaket,
+    this.aturanBatal,
+    this.metodeTerakhir,
+  });
   factory Rincian.dariJson(Map<String, dynamic> j) {
     final paket = Map<String, dynamic>.from(j['package'] as Map? ?? const {});
     return Rincian(

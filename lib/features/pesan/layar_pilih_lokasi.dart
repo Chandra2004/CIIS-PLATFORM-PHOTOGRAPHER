@@ -111,7 +111,10 @@ class _LayarPilihLokasiState extends State<LayarPilihLokasi> {
                 ),
                 // Pin tetap di tengah; ujung bawahnya menunjuk titik yang dipilih.
                 const IgnorePointer(
-                  child: Padding(padding: EdgeInsets.only(bottom: 40), child: Icon(Ikon.pinPenuh, size: 40, color: CiisWarna.tinta)),
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 40),
+                    child: Icon(Ikon.pinPenuh, size: 40, color: CiisWarna.tinta),
+                  ),
                 ),
                 Positioned(
                   top: 0,

@@ -189,7 +189,9 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
         }
         final ganti = await Navigator.push<bool>(
           context,
-          MaterialPageRoute(builder: (_) => LayarLokasiBelumTerjangkau(namaFotografer: p.kartu.namaPendek, kota: j.kota)),
+          MaterialPageRoute(
+            builder: (_) => LayarLokasiBelumTerjangkau(namaFotografer: p.kartu.namaPendek, kota: j.kota),
+          ),
         );
         if (!mounted) return;
         if (ganti != true) {
@@ -294,7 +296,7 @@ class _LayarIsiPesananState extends ConsumerState<LayarIsiPesanan> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text('QRIS, e-wallet, transfer, minimarket', style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua)),
+              Text('QRIS, GoPay, virtual account', style: gaya(12, FontWeight.w600, warna: CiisWarna.teksKedua)),
             ],
           ),
         ),

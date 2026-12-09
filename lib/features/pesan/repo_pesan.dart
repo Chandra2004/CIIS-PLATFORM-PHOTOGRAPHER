@@ -43,9 +43,15 @@ class RepoPesan {
 
   Future<Rincian> hitung(IsianPesanan i) async => Rincian.dariJson(await minta(() => _api.post('/orders/quote', data: i.keJson())));
 
-  Future<({Pesanan pesanan, String url})> buat(IsianPesanan i) async {
-    final d = await minta(() => _api.post('/orders', data: i.keJson()));
-    return (pesanan: Pesanan.dariJson(Map<String, dynamic>.from(d['order'] as Map)), url: d['snap_redirect_url'] as String);
+  Future<Pesanan> buat(IsianPesanan i, String metode) async {
+    final d = await minta(() => _api.post('/orders', data: {...i.keJson(), 'payment_method': metode}));
+    return Pesanan.dariJson(Map<String, dynamic>.from(d['order'] as Map));
+  }
+
+  /// Ganti metode: server membuat tagihan baru dan membatalkan yang lama.
+  Future<Pesanan> gantiMetode(String kode, String metode) async {
+    final d = await minta(() => _api.post('/orders/$kode/payment', data: {'payment_method': metode}));
+    return Pesanan.dariJson(Map<String, dynamic>.from(d['order'] as Map));
   }
 
   Future<Pesanan> statusBayar(String kode) async => Pesanan.dariJson(await minta(() => _api.get('/orders/$kode/payment-status')));
@@ -58,8 +64,8 @@ class RepoPesan {
   }
 }
 
-/// Buka halaman bayar (Midtrans Snap atau simulasi) di tab browser di dalam aplikasi (ALUR 3.7).
-Future<bool> bukaHalamanBayar(String url) {
+/// Buka halaman simulasi bayar server lokal (PAYMENT_DRIVER=palsu) di tab browser di dalam aplikasi.
+Future<bool> bukaSimulasiBayar(String url) {
   final u = Uri.parse(url);
   // Simulasi lokal memakai alamat server (localhost); samakan dengan host API yang dipakai HP atau emulator.
   final lokal = u.host == 'localhost' || u.host == '127.0.0.1';

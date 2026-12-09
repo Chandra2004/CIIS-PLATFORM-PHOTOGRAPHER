@@ -11,6 +11,7 @@ import '../../ui/ikon.dart';
 import '../cari/model_cari.dart';
 import '../cari/widget_cari.dart';
 import 'layar_isi_pesanan.dart';
+import 'layar_metode_bayar.dart';
 import 'model_pesan.dart';
 import 'repo_pesan.dart';
 
@@ -38,14 +39,16 @@ class _LayarRingkasanState extends ConsumerState<LayarRingkasan> {
   late Future<Rincian> _rincian = ref.read(repoPesanProvider).hitung(widget.isian);
   bool _memproses = false;
 
-  Future<void> _bayar() async {
+  /// Pilihan di layar Pilih metode; null = metode terakhir (pelanggan baru QRIS).
+  String? _metode;
+
+  Future<void> _bayar(String metode) async {
     setState(() => _memproses = true);
     try {
-      final hasil = await ref.read(repoPesanProvider).buat(widget.isian);
+      final p = await ref.read(repoPesanProvider).buat(widget.isian, metode);
       if (!mounted) return;
-      // Halaman status dibuka dulu, lalu halaman bayar di atasnya. Saat pelanggan kembali, status langsung dicek.
-      context.pushReplacement('/pesan/status/${hasil.pesanan.kode}');
-      await bukaHalamanBayar(hasil.url);
+      // Layar bayar (C046 sampai C048) adalah layar status pesanan yang masih menunggu bayar.
+      context.pushReplacement('/pesan/status/${p.kode}');
     } on GalatApi catch (g) {
       if (!mounted) return;
       _halangan(g);
@@ -194,13 +197,16 @@ class _LayarRingkasanState extends ConsumerState<LayarRingkasan> {
               const SizedBox(height: 4),
               Text('Ini yang kamu bayar. Tanpa biaya tambahan.', style: gaya(12.5, FontWeight.w600, warna: CiisWarna.teksKedua)),
               const SizedBox(height: 16),
-              // Metode terakhir terpilih otomatis; pelanggan baru disarankan QRIS (RULES 48). Ganti di halaman Midtrans.
+              // Metode terakhir terpilih otomatis; pelanggan baru disarankan QRIS (RULES 48).
               _BarisAksi(
                 ikon: Ikon.dompet,
-                judul: _namaMetode(r.metodeTerakhir ?? 'qris'),
-                sub: r.metodeTerakhir == null ? 'Disarankan' : 'Terakhir dipakai',
+                judul: namaMetode(_metode ?? metodeTersedia(r.metodeTerakhir)),
+                sub: _metode != null ? null : (r.metodeTerakhir == null ? 'Disarankan' : 'Terakhir dipakai'),
                 aksi: 'Ganti metode',
-                onAksi: () => tampilPesan(context, 'Metode lain bisa dipilih di halaman pembayaran berikutnya.'),
+                onAksi: () async {
+                  final m = await pilihMetode(context, _metode ?? metodeTersedia(r.metodeTerakhir));
+                  if (m != null && mounted) setState(() => _metode = m);
+                },
               ),
               if (r.aturanBatal != null) ...[
                 const SizedBox(height: 8),
@@ -221,7 +227,12 @@ class _LayarRingkasanState extends ConsumerState<LayarRingkasan> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(CiisJarak.tepiLayar, 16, CiisJarak.tepiLayar, 16),
             child: FilledButton(
-              onPressed: _memproses ? null : _bayar,
+              onPressed: _memproses
+                  ? null
+                  : () async {
+                      final r = await _rincian;
+                      await _bayar(_metode ?? metodeTersedia(r.metodeTerakhir));
+                    },
               child: _memproses
                   ? const SizedBox(width: 24, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                   : const Row(
@@ -236,17 +247,7 @@ class _LayarRingkasanState extends ConsumerState<LayarRingkasan> {
   }
 }
 
-/// Status setelah halaman bayar (C049, C050, C133, C134, C052, C051). Dicek ulang saat aplikasi kembali dibuka.
-String _namaMetode(String kode) => switch (kode) {
-  'qris' => 'QRIS',
-  'gopay' => 'GoPay',
-  'shopeepay' => 'ShopeePay',
-  'bank_transfer' || 'echannel' || 'permata' => 'Virtual account',
-  'credit_card' => 'Kartu',
-  'cstore' => 'Minimarket',
-  _ => kode,
-};
-
+/// Status setelah membayar (C049, C050, C133, C052, C051), dan layar bayar selama menunggu (C046 sampai C048).
 /// Rincian aturan batal (RULES bagian 3) dalam lembar bawah.
 void _rincianBatal(BuildContext context) => showModalBottomSheet<void>(
   context: context,
@@ -292,7 +293,10 @@ class _BarisAksi extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    decoration: BoxDecoration(border: Border.all(color: CiisWarna.garis), borderRadius: BorderRadius.circular(CiisSudut.kartuKecil)),
+    decoration: BoxDecoration(
+      border: Border.all(color: CiisWarna.garis),
+      borderRadius: BorderRadius.circular(CiisSudut.kartuKecil),
+    ),
     child: Row(
       children: [
         Icon(ikon, size: 20),
@@ -302,7 +306,11 @@ class _BarisAksi extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(text: judul, style: gaya(14, FontWeight.w800)),
-                if (sub != null) TextSpan(text: ' · $sub', style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua)),
+                if (sub != null)
+                  TextSpan(
+                    text: ' · $sub',
+                    style: gaya(13, FontWeight.w600, warna: CiisWarna.teksKedua),
+                  ),
               ],
             ),
           ),
@@ -356,12 +364,15 @@ class _LayarStatusBayarState extends ConsumerState<LayarStatusBayar> with Widget
     if (state == AppLifecycleState.resumed) _cek();
   }
 
-  Future<void> _cek({bool diam = false}) async {
+  Future<void> _cek({bool diam = false, bool beriTahu = false}) async {
     if (_mengecek) return;
     if (!diam) setState(() => _mengecek = true);
     _mengecek = true;
     try {
       final p = await ref.read(repoPesanProvider).statusBayar(widget.kode);
+      if (mounted && beriTahu && p.menungguBayar && p.bayar?.status == 'pending') {
+        tampilPesan(context, 'Pembayaran belum masuk. Kalau sudah bayar, tunggu sebentar, layar ini pindah sendiri.');
+      }
       if (mounted) {
         setState(() {
           _p = p;
@@ -373,6 +384,21 @@ class _LayarStatusBayarState extends ConsumerState<LayarStatusBayar> with Widget
     } finally {
       _mengecek = false;
       if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _gantiMetode() async {
+    final m = await pilihMetode(context, metodeTersedia(_p?.bayar?.metode));
+    if (m == null || !mounted) return;
+    setState(() => _mengecek = true);
+    try {
+      final p = await ref.read(repoPesanProvider).gantiMetode(widget.kode, m);
+      if (mounted) setState(() => _p = p);
+    } on GalatApi catch (g) {
+      if (mounted) tampilPesan(context, g.pesan);
+      await _cek(diam: true);
+    } finally {
+      if (mounted) setState(() => _mengecek = false);
     }
   }
 
@@ -403,7 +429,16 @@ class _LayarStatusBayarState extends ConsumerState<LayarStatusBayar> with Widget
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(onPressed: () => context.go('/beranda'), icon: const Icon(Ikon.panahKiri), tooltip: 'Kembali ke beranda'),
-        title: Text('Pembayaran', style: gaya(17, FontWeight.w900)),
+        title: Text(
+          p != null && p.menungguBayar && !p.bayarDitolak ? judulBayar(p.bayar?.metode) : 'Pembayaran',
+          style: gaya(17, FontWeight.w900),
+        ),
+        actions: [
+          if (p != null && p.menungguBayar && !p.bayarDitolak)
+            PopupMenuButton<void>(
+              itemBuilder: (_) => [PopupMenuItem(onTap: _batalkan, child: const Text('Batalkan pesanan'))],
+            ),
+        ],
       ),
       body: p == null ? (_galat == null ? const Center(child: CircularProgressIndicator()) : keadaanGagal(_galat!, _cek)) : _isi(p),
     );
@@ -473,15 +508,6 @@ class _LayarStatusBayarState extends ConsumerState<LayarStatusBayar> with Widget
         );
       default:
         final sisa = (p.bayarSebelum ?? sekarang).difference(sekarang);
-        if (p.sedangDiproses) {
-          return _Status(
-            ikon: Ikon.jamPasir,
-            latarIkon: CiisWarna.kuningMuda,
-            judul: 'Pembayaran sedang diproses',
-            isi: 'Midtrans sedang memastikan pembayaranmu. Biasanya kurang dari 5 menit. Jangan bayar dua kali ya.',
-            bawah: [tombol('Cek status', _mengecek ? null : _cek), tautan('Ke Pesanan saya', () => context.go('/beranda'))],
-          );
-        }
         if (p.bayarDitolak) {
           return _Status(
             ikon: Ikon.kartuBayar,
@@ -491,23 +517,15 @@ class _LayarStatusBayarState extends ConsumerState<LayarStatusBayar> with Widget
             isi:
                 'Bank menolak atau saldo tidak cukup. Uangmu tidak terpotong. Jam masih ditahan ${sisa.inMinutes < 1 ? 'kurang dari 1' : sisa.inMinutes} menit lagi.',
             tengah: _Lencana(_sisa(sisa)),
-            bawah: [
-              tombol('Coba metode lain', p.bayar?.url == null ? null : () => bukaHalamanBayar(p.bayar!.url!)),
-              tautan('Batalkan pesanan', _batalkan),
-            ],
+            bawah: [tombol('Coba metode lain', _mengecek ? null : _gantiMetode), tautan('Batalkan pesanan', _batalkan)],
           );
         }
-        return _Status(
-          ikon: Ikon.kartuBayar,
-          latarIkon: CiisWarna.kuningMuda,
-          judul: 'Selesaikan pembayaran',
-          isi: 'Jam ${jam(p.jamMulai)} pada ${tanggalSedang(p.tanggal)} ditahan untukmu. Bayar ${rupiah(p.total)} sebelum waktunya habis.',
-          tengah: _Lencana(_sisa(sisa)),
-          bawah: [
-            tombol('Buka halaman bayar', p.bayar?.url == null ? null : () => bukaHalamanBayar(p.bayar!.url!)),
-            tautan('Cek status', _cek),
-            tautan('Batalkan pesanan', _batalkan),
-          ],
+        return PetunjukBayarIsi(
+          p: p,
+          sisa: _sisa(sisa),
+          mengecek: _mengecek,
+          onSudahBayar: () => _cek(beriTahu: true),
+          onGantiMetode: _gantiMetode,
         );
     }
   }
@@ -968,10 +986,7 @@ class DetailPesananIsi extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                '${p.namaPaket}, ${tanggalSedang(p.tanggal)}',
-                style: gaya(13.5, FontWeight.w600, warna: CiisWarna.teksKedua),
-              ),
+              child: Text('${p.namaPaket}, ${tanggalSedang(p.tanggal)}', style: gaya(13.5, FontWeight.w600, warna: CiisWarna.teksKedua)),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
