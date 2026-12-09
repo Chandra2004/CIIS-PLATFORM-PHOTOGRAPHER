@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+
+@source '../**/*.vue';
+@source '../**/*.blade.php';
+
+/* Huruf web: Inter saja (DESIGN.md). Geist hanya untuk angka besar di aplikasi. */
+@font-face { font-family: 'Inter'; src: url('/font/Inter.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+
+/* Token warna dari DESIGN.md. Halaman tidak menulis kode warna langsung. */
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-judul: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+    --color-kuning: #FFD23F;
+    --color-kuning-tua: #E5B91F;
+    --color-kuning-muda: #FFF4CC;
+    --color-tinta: #17171C;
+    --color-halaman: #F6F6F4;
+    --color-redup: #F1F1EE;
+    --color-asap: #6E6E78;
+    --color-garis: #E7E7EA;
+    --color-hijau: #1F9D55;
+    --color-hijau-muda: #E6F4EC;
+    --color-merah: #D64545;
+    --color-merah-muda: #FBEAEA;
+}
+
+.angka { font-variant-numeric: tabular-nums; }
