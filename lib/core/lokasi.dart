@@ -25,9 +25,10 @@ Future<({String nama, String alamat, String? kota})?> alamatTitik(Titik t) async
     final p = (await _geocoder.placemarkFromCoordinates(t.lat, t.lng)).firstOrNull;
     if (p == null) return null;
     final kota = (p.subAdministrativeArea ?? p.locality)?.replaceFirst(RegExp(r'^(Kota|Kabupaten) '), '');
-    final jalan = (p.thoroughfare ?? '').isNotEmpty ? p.thoroughfare! : (p.street ?? '');
-    final bagian = [jalan, p.subLocality, p.locality, kota].whereType<String>().where((s) => s.isNotEmpty).toSet().toList();
-    final nama = (p.name ?? '').isNotEmpty && p.name != p.street && !RegExp(r'^\d').hasMatch(p.name!) ? p.name! : (bagian.firstOrNull ?? 'Titik di peta');
+    // Geocoder kadang memberi Plus Code ("PQR2+XRQ") atau alamat lengkap sebagai nama: dilewati.
+    bool layak(String? x) => x != null && x.isNotEmpty && !x.contains('+') && !x.contains(',') && !RegExp(r'^\d').hasMatch(x);
+    final bagian = [p.thoroughfare, p.subLocality, p.locality, kota].where(layak).cast<String>().toSet().toList();
+    final nama = layak(p.name) ? p.name! : (bagian.firstOrNull ?? 'Titik di peta');
     return (nama: nama, alamat: bagian.where((b) => b != nama).join(', '), kota: kota);
   } catch (_) {
     return null;

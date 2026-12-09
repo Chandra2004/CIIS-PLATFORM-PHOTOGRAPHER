@@ -19,6 +19,10 @@ class LayarPilihLokasi extends StatefulWidget {
 
 class _LayarPilihLokasiState extends State<LayarPilihLokasi> {
   late Titik _titik = widget.awal ?? titikAwalKota;
+
+  /// Posisi kamera terakhir saat digeser, dan titik tujuan cari/lokasi saya yang sedang dituju kamera.
+  late Titik _kamera = _titik;
+  Titik? _tujuan;
   GoogleMapController? _peta;
   ({String nama, String alamat, String? kota})? _alamat;
   bool _mencari = true;
@@ -38,18 +42,27 @@ class _LayarPilihLokasiState extends State<LayarPilihLokasi> {
     super.dispose();
   }
 
+  int _permintaan = 0;
+
   Future<void> _bacaAlamat() async {
-    final t = _titik;
+    final nomor = ++_permintaan;
     setState(() => _mencari = true);
-    final a = await alamatTitik(t);
-    if (!mounted || t != _titik) return;
+    final a = await alamatTitik(_titik);
+    // Hanya hasil permintaan terakhir yang dipakai (peta bisa digeser lagi saat alamat masih dicari).
+    if (!mounted || nomor != _permintaan) return;
     setState(() {
       _alamat = a;
       _mencari = false;
     });
   }
 
-  Future<void> _ke(Titik t) => _peta?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(t.lat, t.lng), 16)) ?? Future.value();
+  /// Pindah ke titik hasil cari atau lokasi HP. Titik dan alamat langsung diisi, tidak menunggu kamera selesai bergerak.
+  Future<void> _ke(Titik t) async {
+    _tujuan = t;
+    _titik = t;
+    _bacaAlamat();
+    await _peta?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(t.lat, t.lng), 16));
+  }
 
   Future<void> _cariKata(String kata) async {
     if (kata.trim().length < 3) return;
@@ -86,8 +99,12 @@ class _LayarPilihLokasiState extends State<LayarPilihLokasi> {
                 GoogleMap(
                   initialCameraPosition: CameraPosition(target: LatLng(_titik.lat, _titik.lng), zoom: 15),
                   onMapCreated: (c) => _peta = c,
-                  onCameraMove: (p) => _titik = (lat: p.target.latitude, lng: p.target.longitude),
-                  onCameraIdle: _bacaAlamat,
+                  onCameraMove: (p) => _kamera = (lat: p.target.latitude, lng: p.target.longitude),
+                  onCameraIdle: () {
+                    _titik = _tujuan ?? _kamera;
+                    _tujuan = null;
+                    _bacaAlamat();
+                  },
                   myLocationButtonEnabled: false,
                   zoomControlsEnabled: false,
                   mapToolbarEnabled: false,
